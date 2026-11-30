@@ -77,14 +77,26 @@
 	}
 
 	function markTableRefreshing($table, on) {
-		var $wrap = $table && $table.length ? $table.closest('.dataTables_wrapper') : $();
-		if (!$wrap.length && $table && $table.length) {
-			$wrap = $table.parent();
-		}
-		if (!$wrap.length) {
+		if (!$table || !$table.length) {
 			return;
 		}
-		$wrap.toggleClass('dz-table-refreshing', !!on);
+		var $wrap = $table.closest('.dataTables_wrapper');
+		if (on) {
+			// Only mark the real DataTables wrapper — never a random parent
+			// (parent kept the class forever after DT re-init).
+			if ($wrap.length) {
+				$wrap.addClass('dz-table-refreshing');
+			}
+			return;
+		}
+		// Clear on wrapper + any leftover ancestors from older buggy paints.
+		$wrap.removeClass('dz-table-refreshing');
+		$table.parent().removeClass('dz-table-refreshing');
+		$table.closest('section, .card-body, .demo-html').removeClass('dz-table-refreshing');
+		$table
+			.closest('.main-content, .card')
+			.find('.dz-table-refreshing')
+			.removeClass('dz-table-refreshing');
 	}
 
 	/**
@@ -716,7 +728,8 @@
 		}
 
 		function startSsp(initialSearch) {
-			markTableRefreshing($table, true);
+			// Clear any stuck indicator left on parents before re-init.
+			markTableRefreshing($table, false);
 			var dt = $table.DataTable({
 				pagingType: 'full_numbers',
 				pageLength: 25,
@@ -777,12 +790,18 @@
 				},
 				drawCallback: function () {
 					markTableRefreshing($table, false);
-					var $wrap = $table.closest('.dataTables_wrapper');
-					if ($wrap.length) {
-						$wrap.removeClass('dz-table-refreshing');
-					}
 				}
 			});
+			// Bind after wrapper exists so the blue line attaches to the right node.
+			$table
+				.off('preXhr.dt.osRefresh xhr.dt.osRefresh')
+				.on('preXhr.dt.osRefresh', function () {
+					markTableRefreshing($table, true);
+				})
+				.on('xhr.dt.osRefresh', function () {
+					markTableRefreshing($table, false);
+				});
+			markTableRefreshing($table, true);
 			var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
 			styleSearchInput($filter);
 			if (initialSearch) {
@@ -862,17 +881,15 @@
 				if (rows && rows.length) {
 					finishClient({
 						serverSide: false,
-						processing: true,
+						processing: false,
 						data: osCacheRowsToDtData(rows)
 					});
-					var $wrap = $table.closest('.dataTables_wrapper');
-					if ($wrap.length) {
-						$wrap.addClass('dz-table-refreshing');
-					}
+					markTableRefreshing($table, true);
 					window.setTimeout(function () {
 						if (!$.contains(document.documentElement, $table[0])) {
 							return;
 						}
+						markTableRefreshing($table, false);
 						if ($.fn.DataTable.isDataTable($table[0])) {
 							try {
 								$table.DataTable().destroy();
@@ -880,6 +897,7 @@
 								/* ignore */
 							}
 						}
+						markTableRefreshing($table, false);
 						startSsp(seed || '');
 					}, 40);
 					return;

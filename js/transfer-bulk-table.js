@@ -207,7 +207,19 @@
 			dtOptions.processing = true;
 			dtOptions.serverSide = true;
 			dtOptions.ajax = sspAjaxOpts();
-			finishInit();
+			var dt = finishInit();
+			if (dt && $table && $table.length) {
+				$table
+					.off('preXhr.dt.tbRefresh xhr.dt.tbRefresh')
+					.on('preXhr.dt.tbRefresh', function () {
+						$table.closest('.dataTables_wrapper').addClass('dz-table-refreshing');
+					})
+					.on('xhr.dt.tbRefresh', function () {
+						$table.closest('.dataTables_wrapper').removeClass('dz-table-refreshing');
+						$table.parent().removeClass('dz-table-refreshing');
+						$table.closest('section, .card-body').removeClass('dz-table-refreshing');
+					});
+			}
 		}
 
 		if (useSsp) {
@@ -256,7 +268,7 @@
 					if (rows && rows.length) {
 						finishInit({
 							serverSide: false,
-							processing: true,
+							processing: false,
 							data: rows
 						});
 						var $wrap = $table.closest('.dataTables_wrapper');
@@ -268,6 +280,9 @@
 							if (mySeq !== initSeq) {
 								return;
 							}
+							$table.closest('.dataTables_wrapper').removeClass('dz-table-refreshing');
+							$table.parent().removeClass('dz-table-refreshing');
+							$table.closest('section, .card-body').removeClass('dz-table-refreshing');
 							startSsp();
 						}, 40);
 						return;

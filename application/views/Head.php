@@ -120,13 +120,13 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=20"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=21"></script>
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
 	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=5"></script>
 	<script src="<?php echo base_url(); ?>js/config-predefined.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=13"></script>
+	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=14"></script>
 	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=3"></script>
 <?php } ?>
 	<script src="<?php echo base_url(); ?>js/dz-open-nav.js?v=1"></script>
