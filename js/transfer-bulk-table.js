@@ -166,41 +166,8 @@
 			return dt;
 		}
 
-		if (useSsp) {
-			dtOptions.columns = [];
-			for (var i = 0; i < colCount; i++) {
-				var canOrder = i >= firstDataCol && i < actionColStart;
-				dtOptions.columns.push({ data: i, orderable: canOrder });
-			}
-			if (
-				offline &&
-				window.DarziOffline &&
-				window.DarziOffline.lists &&
-				typeof window.DarziOffline.lists.transferRows === 'function'
-			) {
-				// Sync shell first so a second reinit cannot race an empty table.
-				finishInit({
-					serverSide: false,
-					processing: true,
-					data: []
-				});
-				window.DarziOffline.lists.transferRows(dept).then(function (rows) {
-					if (mySeq !== initSeq) {
-						return;
-					}
-					if (!fillClientRows(rows || [])) {
-						finishInit({
-							serverSide: false,
-							processing: false,
-							data: rows || []
-						});
-					}
-				});
-				return;
-			}
-			dtOptions.processing = true;
-			dtOptions.serverSide = true;
-			dtOptions.ajax = {
+		function sspAjaxOpts() {
+			return {
 				url: sspUrl,
 				type: 'POST',
 				cache: false,
@@ -234,6 +201,83 @@
 					}
 				}
 			};
+		}
+
+		function startSsp() {
+			dtOptions.processing = true;
+			dtOptions.serverSide = true;
+			dtOptions.ajax = sspAjaxOpts();
+			finishInit();
+		}
+
+		if (useSsp) {
+			dtOptions.columns = [];
+			for (var i = 0; i < colCount; i++) {
+				var canOrder = i >= firstDataCol && i < actionColStart;
+				dtOptions.columns.push({ data: i, orderable: canOrder });
+			}
+			if (
+				offline &&
+				window.DarziOffline &&
+				window.DarziOffline.lists &&
+				typeof window.DarziOffline.lists.transferRows === 'function'
+			) {
+				// Sync shell first so a second reinit cannot race an empty table.
+				finishInit({
+					serverSide: false,
+					processing: true,
+					data: []
+				});
+				window.DarziOffline.lists.transferRows(dept).then(function (rows) {
+					if (mySeq !== initSeq) {
+						return;
+					}
+					if (!fillClientRows(rows || [])) {
+						finishInit({
+							serverSide: false,
+							processing: false,
+							data: rows || []
+						});
+					}
+				});
+				return;
+			}
+			// Online cache-first: paint IndexedDB rows immediately, then upgrade to SSP.
+			if (
+				!offline &&
+				window.DarziOffline &&
+				window.DarziOffline.lists &&
+				typeof window.DarziOffline.lists.transferRows === 'function'
+			) {
+				window.DarziOffline.lists.transferRows(dept).then(function (rows) {
+					if (mySeq !== initSeq) {
+						return;
+					}
+					if (rows && rows.length) {
+						finishInit({
+							serverSide: false,
+							processing: true,
+							data: rows
+						});
+						var $wrap = $table.closest('.dataTables_wrapper');
+						if ($wrap.length) {
+							$wrap.addClass('dz-table-refreshing');
+						}
+						// Background SSP replaces cached snapshot with live page.
+						window.setTimeout(function () {
+							if (mySeq !== initSeq) {
+								return;
+							}
+							startSsp();
+						}, 40);
+						return;
+					}
+					startSsp();
+				});
+				return;
+			}
+			startSsp();
+			return;
 		}
 
 		finishInit();

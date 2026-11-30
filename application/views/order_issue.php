@@ -51,7 +51,7 @@ $this->load->helper('ui');
 								return trim((string) $v) !== '';
 							}));
 							?>
-							<form method="get" id="rd-ready-filter-form" class="mb-3" action="<?php echo site_url('Order/order_issue/'.$rd_tab); ?>" data-no-ajax="true">
+							<form method="get" id="rd-ready-filter-form" class="mb-3" action="<?php echo site_url('Order/order_issue/'.$rd_tab); ?>">
 								<input type="hidden" name="dt_q" id="rd-dt-q" value="<?php echo esc_attr($rd_dt_q); ?>">
 								<div class="row align-items-end">
 									<div class="col-md-4 mb-2">

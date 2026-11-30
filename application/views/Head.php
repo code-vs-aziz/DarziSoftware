@@ -82,7 +82,7 @@ else
     <link href="<?php echo base_url(); ?>css/erp-form-enhancements.css?v=5" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/dz-responsive.css?v=6" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/dz-mobile-app.css?v=6" rel="stylesheet" media="all">
-    <link href="<?php echo base_url(); ?>css/app-ajax-loader.css?v=2" rel="stylesheet" media="all">
+    <link href="<?php echo base_url(); ?>css/app-ajax-loader.css?v=3" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/offline-erp.css?v=8" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/dz-date-picker.css?v=1" rel="stylesheet" media="all">
 <?php if (!$erp_light_page) { ?>
@@ -120,17 +120,17 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=18"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=19"></script>
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
 	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=5"></script>
 	<script src="<?php echo base_url(); ?>js/config-predefined.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=12"></script>
+	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=13"></script>
 	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=3"></script>
 <?php } ?>
 	<script src="<?php echo base_url(); ?>js/dz-open-nav.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=36"></script>
+	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=37"></script>
 	<script src="<?php echo base_url(); ?>js/dz-responsive-shell.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/dz-date-picker.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/app-notifications.js?v=3"></script>
@@ -164,7 +164,7 @@ else
 	<script src="<?php echo base_url(); ?>js/offline/connectivity.js?v=6"></script>
 	<script src="<?php echo base_url(); ?>js/offline/sync-engine.js?v=11"></script>
 	<script src="<?php echo base_url(); ?>js/offline/search.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=8"></script>
+	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=9"></script>
 	<script src="<?php echo base_url(); ?>js/offline/nav.js?v=3"></script>
 	<script src="<?php echo base_url(); ?>js/offline/forms.js?v=11"></script>
 	<script src="<?php echo base_url(); ?>js/offline/prefetch.js?v=5"></script>

@@ -487,18 +487,192 @@
 		});
 	}
 
-	function renderOrderStatusOffline(scope, filters, opts) {
+	function paintOrderStatusRows(table, filtered, scope, filters, opts) {
 		opts = opts || {};
-		var table = document.querySelector('table#example[data-order-list-table]');
 		if (!table || !window.jQuery) {
 			return;
 		}
 		var $ = window.jQuery;
 		var keepSearch = opts.keepSearch != null ? String(opts.keepSearch) : '';
-		orderStatusRows(scope).then(function (rows) {
+		if ($.fn.DataTable && $.fn.DataTable.isDataTable(table)) {
+			try {
+				$(table).DataTable().clear().destroy();
+			} catch (e) {
+				try {
+					$(table).DataTable().destroy();
+				} catch (e2) {
+					/* ignore */
+				}
+			}
+		}
+		var $tb = $(table).find('tbody');
+		$tb.empty();
+		if (!filtered.length) {
+			var msg = opts.emptyMsg || 'No offline matches for this search.';
+			$tb.append(
+				'<tr><td colspan="11" class="text-center text-muted">' + msg + '</td></tr>'
+			);
+		} else {
+			filtered.forEach(function (r) {
+				$tb.append(
+					'<tr>' +
+						'<td>' +
+						esc(r.order_display || r.order_no || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.emp_name || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.entry_date || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.order_date || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.return_date || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.phone || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.customer || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.naap_no || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.remarks || '') +
+						'</td>' +
+						'<td>' +
+						statusCellHtml(liveStatusLabel(r)) +
+						'</td>' +
+						'<td></td>' +
+						'</tr>'
+				);
+			});
+		}
+		restoreFormFilters(filters, scope);
+		if (keepSearch) {
+			var digKeep = String(keepSearch).replace(/\D+/g, '');
+			if (digKeep.length >= 10) {
+				var mobEl = document.querySelector('#os-status-filter-form [name="mobile_no"]');
+				if (mobEl && !String(mobEl.value || '').trim()) {
+					mobEl.value = keepSearch;
+				}
+			}
+		}
+		if (typeof window.initOrderListDataTable === 'function') {
+			window.initOrderListDataTable();
+		}
+		if (keepSearch) {
+			window.setTimeout(function () {
+				var $filter = $(table)
+					.closest('.dataTables_wrapper')
+					.find('.dataTables_filter input');
+				if ($filter.length) {
+					$filter.val(keepSearch);
+					if ($.fn.DataTable.isDataTable(table)) {
+						$(table).DataTable().search('').draw(false);
+					}
+					$filter.val(keepSearch);
+				}
+				if (filters && filters.dt_q && !filters.mobile_no) {
+					var mob = document.querySelector('#os-status-filter-form [name="mobile_no"]');
+					var dig = String(filters.dt_q).replace(/\D+/g, '');
+					if (mob && dig.length >= 10) {
+						mob.value = String(filters.dt_q);
+					}
+				}
+			}, 30);
+		}
+	}
+
+	function renderOrderStatusOffline(scope, filters, opts) {
+		opts = opts || {};
+		var table = document.querySelector('table#example[data-order-list-table]');
+		if (!table || !window.jQuery) {
+			return Promise.resolve(false);
+		}
+		var keepSearch = opts.keepSearch != null ? String(opts.keepSearch) : '';
+		return orderStatusRows(scope).then(function (rows) {
 			var filtered = rows.filter(function (r) {
 				return matchOrderStatusRow(r, filters || {}, scope);
 			});
+			var emptyMsg =
+				rows.length < 1
+					? 'Offline lists not downloaded yet. Go online once — lists auto-download.'
+					: 'No offline matches for this search.';
+			paintOrderStatusRows(table, filtered, scope, filters, {
+				keepSearch: keepSearch,
+				emptyMsg: emptyMsg
+			});
+			return filtered.length > 0;
+		});
+	}
+
+	/**
+	 * Online: expand Order Status search from IndexedDB when the default HTML
+	 * page (≤200 rows) has no local DataTables match.
+	 * Returns Promise<boolean> — true if cache painted matches.
+	 */
+	function expandOrderStatusFromCache(scope, dtQ) {
+		scope = scope === 'delivered' ? 'delivered' : 'current';
+		var q = String(dtQ || '').replace(/^\s+|\s+$/g, '');
+		if (!q || !db()) {
+			return Promise.resolve(false);
+		}
+		var table = document.querySelector('table#example[data-order-list-table]');
+		if (!table) {
+			return Promise.resolve(false);
+		}
+		var filters = {
+			customer_name: '',
+			order_no: '',
+			naap_no: '',
+			mobile_no: '',
+			stage: '',
+			dt_q: q
+		};
+		return orderStatusRows(scope).then(function (rows) {
+			if (!rows.length) {
+				return false;
+			}
+			var filtered = rows.filter(function (r) {
+				return matchOrderStatusRow(r, filters, scope);
+			});
+			if (!filtered.length) {
+				return false;
+			}
+			paintOrderStatusRows(table, filtered, scope, filters, { keepSearch: q });
+			return true;
+		});
+	}
+
+	/**
+	 * Ready-for-delivery rows from Order Status cache (Ready 4 Deliver label).
+	 */
+	function expandReadyFromCache(dtQ) {
+		var q = String(dtQ || '').replace(/^\s+|\s+$/g, '');
+		if (!q || !db() || !window.jQuery) {
+			return Promise.resolve(false);
+		}
+		var table = document.querySelector('table#example.order-ready-table');
+		if (!table) {
+			return Promise.resolve(false);
+		}
+		var $ = window.jQuery;
+		return orderStatusRows('current').then(function (rows) {
+			var filters = { dt_q: q };
+			var filtered = (rows || []).filter(function (r) {
+				var label = liveStatusLabel(r || {}).toUpperCase();
+				if (label !== 'READY 4 DELIVER') {
+					return false;
+				}
+				return matchOrderStatusRow(r, filters, 'current');
+			});
+			if (!filtered.length) {
+				return false;
+			}
 			if ($.fn.DataTable && $.fn.DataTable.isDataTable(table)) {
 				try {
 					$(table).DataTable().clear().destroy();
@@ -512,89 +686,79 @@
 			}
 			var $tb = $(table).find('tbody');
 			$tb.empty();
-			if (!filtered.length) {
-				var msg =
-					rows.length < 1
-						? 'Offline lists not downloaded yet. Go online once — lists auto-download.'
-						: 'No offline matches for this search.';
+			// Columns must match order_issue.php: Order #, Items, Type, Return, Customer, Naap, Mobile, Actions
+			filtered.forEach(function (r) {
 				$tb.append(
-					'<tr><td colspan="11" class="text-center text-muted">' + msg + '</td></tr>'
+					'<tr>' +
+						'<td>' +
+						esc(r.order_no || r.order_display || '') +
+						'</td>' +
+						'<td>1</td>' +
+						'<td></td>' +
+						'<td>' +
+						esc(r.return_date || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.customer || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.naap_no || '') +
+						'</td>' +
+						'<td>' +
+						esc(r.phone || '') +
+						'</td>' +
+						'<td></td>' +
+						'</tr>'
 				);
-			} else {
-				filtered.forEach(function (r) {
-					$tb.append(
-						'<tr>' +
-							'<td>' +
-							esc(r.order_display || r.order_no || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.emp_name || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.entry_date || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.order_date || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.return_date || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.phone || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.customer || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.naap_no || '') +
-							'</td>' +
-							'<td>' +
-							esc(r.remarks || '') +
-							'</td>' +
-							'<td>' +
-							statusCellHtml(liveStatusLabel(r)) +
-							'</td>' +
-							'<td></td>' +
-							'</tr>'
-					);
-				});
+			});
+			if (typeof window.initOrderReadyDataTable === 'function') {
+				window.initOrderReadyDataTable();
 			}
-			restoreFormFilters(filters, scope);
-			// Keep phone/order in upper fields before DT rebuild.
-			if (keepSearch) {
-				var digKeep = String(keepSearch).replace(/\D+/g, '');
-				if (digKeep.length >= 10) {
-					var mobEl = document.querySelector('#os-status-filter-form [name="mobile_no"]');
-					if (mobEl && !String(mobEl.value || '').trim()) {
-						mobEl.value = keepSearch;
+			window.setTimeout(function () {
+				var $filter = $(table).closest('.dataTables_wrapper').find('.dataTables_filter input');
+				if ($filter.length) {
+					$filter.val(q);
+					if ($.fn.DataTable.isDataTable(table)) {
+						$(table).DataTable().search('').draw(false);
 					}
+					$filter.val(q);
 				}
+			}, 30);
+			return true;
+		});
+	}
+
+	/**
+	 * Online revisit: if IndexedDB has a warm Order Status snapshot and the
+	 * server page looks empty/placeholder, paint cache immediately.
+	 * Never replaces a healthy server-rendered table (avoids flicker).
+	 */
+	function cacheFirstOrderStatusIfNeeded() {
+		if (!isOnline() || !db()) {
+			return Promise.resolve({ painted: false });
+		}
+		var table = document.querySelector('table#example[data-order-list-table]');
+		if (!table) {
+			return Promise.resolve({ painted: false });
+		}
+		var tbody = table.querySelector('tbody');
+		var trCount = tbody ? tbody.querySelectorAll('tr').length : 0;
+		var emptyish =
+			trCount < 1 ||
+			(trCount === 1 && /no offline|no matching|no data|no records/i.test(tbody.textContent || ''));
+		if (!emptyish) {
+			// Server already painted — keep it; cache used for search expansion only.
+			return Promise.resolve({ painted: false, reason: 'server_rows' });
+		}
+		var scopeEl = document.getElementById('os-scope-input');
+		var scope =
+			scopeEl && String(scopeEl.value).toLowerCase() === 'delivered' ? 'delivered' : 'current';
+		return orderStatusRows(scope).then(function (rows) {
+			if (!rows.length) {
+				return { painted: false, reason: 'empty_cache' };
 			}
-			if (typeof window.initOrderListDataTable === 'function') {
-				window.initOrderListDataTable();
-			}
-			if (keepSearch) {
-				window.setTimeout(function () {
-					var $filter = $(table)
-						.closest('.dataTables_wrapper')
-						.find('.dataTables_filter input');
-					if ($filter.length) {
-						$filter.val(keepSearch);
-						if ($.fn.DataTable.isDataTable(table)) {
-							// Rows already filtered offline — show all of them, keep box text.
-							$(table).DataTable().search('').draw(false);
-						}
-						$filter.val(keepSearch);
-					}
-					if (filters && filters.dt_q && !filters.mobile_no) {
-						var mob = document.querySelector('#os-status-filter-form [name="mobile_no"]');
-						var dig = String(filters.dt_q).replace(/\D+/g, '');
-						if (mob && dig.length >= 10) {
-							mob.value = String(filters.dt_q);
-						}
-					}
-				}, 30);
-			}
+			paintOrderStatusRows(table, rows, scope, {}, {});
+			return { painted: true, count: rows.length };
 		});
 	}
 
@@ -616,11 +780,15 @@
 			ensureOrderStatusBadges();
 			window.setTimeout(ensureOrderStatusBadges, 200);
 			if (isOnline()) {
+				// Cache-first: fill empty shells from IndexedDB immediately.
+				cacheFirstOrderStatusIfNeeded().then(function () {
+					ensureOrderStatusBadges();
+				});
 				// Capture whatever the server just rendered (including search hits).
 				window.setTimeout(function () {
 					mergeVisibleOrderStatusIntoCache();
 				}, 800);
-				// Keep lists fresh in background while user works online.
+				// Keep lists fresh in background (skipped if < 55 min old).
 				warmLists(false);
 			} else {
 				var tbody = document.querySelector('table#example[data-order-list-table] tbody');
@@ -692,6 +860,9 @@
 		filterTransferRows: filterTransferRows,
 		orderStatusRows: orderStatusRows,
 		applyOrderStatusFilters: renderOrderStatusOffline,
+		expandOrderStatusFromCache: expandOrderStatusFromCache,
+		expandReadyFromCache: expandReadyFromCache,
+		cacheFirstOrderStatusIfNeeded: cacheFirstOrderStatusIfNeeded,
 		mergeVisible: mergeVisibleOrderStatusIntoCache,
 		bind: bind
 	};

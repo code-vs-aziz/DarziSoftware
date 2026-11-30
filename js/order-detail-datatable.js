@@ -76,22 +76,53 @@
 		}
 	}
 
+	function markTableRefreshing($table, on) {
+		var $wrap = $table && $table.length ? $table.closest('.dataTables_wrapper') : $();
+		if (!$wrap.length && $table && $table.length) {
+			$wrap = $table.parent();
+		}
+		if (!$wrap.length) {
+			return;
+		}
+		$wrap.toggleClass('dz-table-refreshing', !!on);
+	}
+
 	/**
-	 * Bind real-time client filter + server dt_q lookup.
-	 * By default server lookup runs when local matches === 0.
-	 * Order Status sets forceServerLookup so every naap/phone hit reloads
-	 * the full server set (e.g. Booking + Ready for same customer).
+	 * Soft AJAX navigation — never full-document reload for search/filter.
+	 */
+	function softNavigate(url) {
+		if (!url) {
+			return;
+		}
+		if (window.AppAjaxShell && typeof window.AppAjaxShell.loadSoft === 'function') {
+			window.AppAjaxShell.loadSoft(url);
+			return;
+		}
+		if (window.AppAjaxShell && typeof window.AppAjaxShell.load === 'function') {
+			window.AppAjaxShell.load(url, { soft: true });
+			return;
+		}
+		window.location.href = url;
+	}
+
+	/**
+	 * Bind real-time client filter + optional server dt_q lookup.
+	 * Local filter always runs first. Server lookup only when:
+	 *   - local matches === 0 (and expandFromCache also found nothing), OR
+	 *   - user presses Enter (always expands beyond local page).
+	 * Navigations use AppAjaxShell soft load — not window.location.href.
 	 */
 	function bindUniversalSearch(opts) {
 		opts = opts || {};
 		var dt = opts.dt;
 		var $filter = opts.$filter;
+		var $table = opts.$table;
 		var seed = String(opts.seed || '');
 		var formSelector = opts.formSelector || '';
 		var buildLookupUrl = opts.buildLookupUrl;
 		var buildClearUrl = opts.buildClearUrl;
 		var offlineLookup = opts.offlineLookup;
-		var forceServerLookup = !!opts.forceServerLookup;
+		var expandFromCache = opts.expandFromCache;
 		if (!dt || !$filter || !$filter.length) {
 			return;
 		}
@@ -100,6 +131,7 @@
 
 		var suppressInput = false;
 		var lookupTimer = null;
+		var lookupSeq = 0;
 
 		function sameAsCurrentSeed(lookup) {
 			if (!seed || !lookup) {
@@ -130,7 +162,8 @@
 			return dt.rows({ search: 'applied' }).count();
 		}
 
-		function goLookup(lookup) {
+		function goLookup(lookup, optsGo) {
+			optsGo = optsGo || {};
 			if (!lookup) {
 				return;
 			}
@@ -140,9 +173,40 @@
 				}
 				return;
 			}
-			if (typeof buildLookupUrl === 'function') {
-				window.location.href = buildLookupUrl(lookup);
+
+			var url = typeof buildLookupUrl === 'function' ? buildLookupUrl(lookup) : null;
+			if (!url) {
+				return;
 			}
+
+			// Prefer IndexedDB expansion before a soft server round-trip.
+			if (!optsGo.skipCache && typeof expandFromCache === 'function') {
+				var mySeq = ++lookupSeq;
+				markTableRefreshing($table, true);
+				Promise.resolve(expandFromCache(lookup))
+					.then(function (found) {
+						if (mySeq !== lookupSeq) {
+							return;
+						}
+						if (found) {
+							// Cache painted matches — still soft-refresh in background for freshness.
+							markTableRefreshing($table, true);
+							softNavigate(url);
+							return;
+						}
+						softNavigate(url);
+					})
+					.catch(function () {
+						if (mySeq !== lookupSeq) {
+							return;
+						}
+						softNavigate(url);
+					});
+				return;
+			}
+
+			markTableRefreshing($table, true);
+			softNavigate(url);
 		}
 
 		function goClear() {
@@ -150,12 +214,19 @@
 				applyClientSearch('');
 				return;
 			}
-			if (typeof buildClearUrl === 'function') {
-				window.location.href = buildClearUrl();
+			// Only soft-navigate clear when leaving a server-seeded lookup.
+			if (seed && typeof buildClearUrl === 'function') {
+				var clearUrl = buildClearUrl();
+				if (clearUrl) {
+					markTableRefreshing($table, true);
+					softNavigate(clearUrl);
+					return;
+				}
 			}
+			applyClientSearch('');
 		}
 
-		function runLookupFromInput(raw) {
+		function runLookupFromInput(raw, forceLookup) {
 			if (raw === '') {
 				goClear();
 				return;
@@ -168,6 +239,9 @@
 			if (sameAsCurrentSeed(lookup)) {
 				applyClientSearch('');
 				$filter.val(raw);
+				return;
+			}
+			if (!forceLookup && dt.rows({ search: 'applied' }).count() > 0) {
 				return;
 			}
 			goLookup(lookup);
@@ -187,7 +261,8 @@
 			}
 			e.preventDefault();
 			clearTimeout(lookupTimer);
-			runLookupFromInput(String($(this).val() || '').replace(/^\s+|\s+$/g, ''));
+			// Enter always expands beyond the local page (cache → soft server).
+			runLookupFromInput(String($(this).val() || '').replace(/^\s+|\s+$/g, ''), true);
 		});
 
 		$filter.on('input.osServerLookup', function () {
@@ -200,24 +275,28 @@
 				applyClientSearch('');
 				return;
 			}
-			applyClientSearch(raw);
+			var localCount = applyClientSearch(raw);
 			var lookup = isUniversalLookupQuery(raw);
 			if (!lookup || sameAsCurrentSeed(lookup)) {
 				return;
 			}
-			// Order Status: always hit server so phone/naap/order # returns the
-			// full open pipeline (Booking…Ready), not only rows in the default page.
-			var delay = isOfflineNow() ? 80 : forceServerLookup ? 280 : 450;
-			if (forceServerLookup || dt.rows({ search: 'applied' }).count() === 0) {
-				lookupTimer = window.setTimeout(function () {
-					var latest = String($filter.val() || '').replace(/^\s+|\s+$/g, '');
-					var latestLookup = isUniversalLookupQuery(latest);
-					if (!latestLookup || sameAsCurrentSeed(latestLookup)) {
-						return;
-					}
-					goLookup(latestLookup);
-				}, delay);
+			// Local-first: only hit server/cache expand when visible rows have no match.
+			if (localCount > 0) {
+				return;
 			}
+			var delay = isOfflineNow() ? 80 : 320;
+			lookupTimer = window.setTimeout(function () {
+				var latest = String($filter.val() || '').replace(/^\s+|\s+$/g, '');
+				var latestLookup = isUniversalLookupQuery(latest);
+				if (!latestLookup || sameAsCurrentSeed(latestLookup)) {
+					return;
+				}
+				// Re-check local matches (user may have typed more).
+				if (dt.rows({ search: 'applied' }).count() > 0) {
+					return;
+				}
+				goLookup(latestLookup);
+			}, delay);
 		});
 
 		// Keep hidden dt_q in sync when present (date/status form submit).
@@ -308,6 +387,7 @@
 		bindUniversalSearch({
 			dt: dt,
 			$filter: $filter,
+			$table: $table,
 			seed: seed,
 			formSelector: formSelector,
 			buildLookupUrl: function (lookup) {
@@ -415,8 +495,19 @@
 		bindUniversalSearch({
 			dt: dt,
 			$filter: $filter,
+			$table: $table,
 			seed: seed,
 			formSelector: formSelector,
+			expandFromCache: function (lookup) {
+				if (
+					!window.DarziOffline ||
+					!window.DarziOffline.lists ||
+					typeof window.DarziOffline.lists.expandReadyFromCache !== 'function'
+				) {
+					return Promise.resolve(false);
+				}
+				return window.DarziOffline.lists.expandReadyFromCache(lookup.value);
+			},
 			buildLookupUrl: function (lookup) {
 				var params = new URLSearchParams();
 				params.set('dt_q', lookup.value);
@@ -509,9 +600,9 @@
 		bindUniversalSearch({
 			dt: dt,
 			$filter: $filter,
+			$table: $table,
 			seed: viaDt ? seed : '',
 			formSelector: '#os-status-filter-form',
-			forceServerLookup: true,
 			offlineLookup: function (lookup) {
 				if (
 					window.DarziOffline &&
@@ -531,6 +622,19 @@
 						{ keepSearch: String(lookup.value || '') }
 					);
 				}
+			},
+			expandFromCache: function (lookup) {
+				if (
+					!window.DarziOffline ||
+					!window.DarziOffline.lists ||
+					typeof window.DarziOffline.lists.expandOrderStatusFromCache !== 'function'
+				) {
+					return Promise.resolve(false);
+				}
+				return window.DarziOffline.lists.expandOrderStatusFromCache(
+					orderStatusScope(),
+					lookup.value
+				);
 			},
 			buildLookupUrl: function (lookup) {
 				var params = new URLSearchParams();

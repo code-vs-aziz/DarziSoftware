@@ -12,11 +12,13 @@
 	var suppressPop = false;
 	var progressValue = 0;
 	var loadingActive = false;
+	var loadingSoft = false;
 	var loadingStartedAt = 0;
 	var progressRafId = null;
 	var finishTimerId = null;
 	var MIN_LOADING_MS = 0;
 	var LOADER_SHOW_DELAY_MS = 300;
+	var SOFT_LOADER_SHOW_DELAY_MS = 80;
 	var loaderShowTimerId = null;
 	var ajaxHistoryDepth = 0;
 	var skippedPathParts = [
@@ -289,7 +291,7 @@
 		});
 	}
 
-	function startProgress() {
+	function startProgress(soft) {
 		stopProgressLoop();
 		if (finishTimerId) {
 			window.clearTimeout(finishTimerId);
@@ -301,20 +303,24 @@
 		}
 		ensureLoader();
 		loadingActive = true;
+		loadingSoft = !!soft;
 		loadingStartedAt = Date.now();
 		progressValue = 0;
 		updateProgress(0);
+		var delay = loadingSoft ? SOFT_LOADER_SHOW_DELAY_MS : LOADER_SHOW_DELAY_MS;
 		loaderShowTimerId = window.setTimeout(function () {
 			loaderShowTimerId = null;
 			if (!loadingActive) {
 				return;
 			}
 			document.body.classList.add('app-ajax-loading');
+			document.body.classList.toggle('app-ajax-loading--soft', loadingSoft);
 			var overlay = el('app-ajax-overlay');
 			if (overlay) {
-				overlay.setAttribute('aria-hidden', 'false');
+				// Soft: top progress only — keep existing table/list visible.
+				overlay.setAttribute('aria-hidden', loadingSoft ? 'true' : 'false');
 			}
-		}, LOADER_SHOW_DELAY_MS);
+		}, delay);
 		progressLoop(window.performance.now());
 	}
 
@@ -327,14 +333,16 @@
 		updateProgress(100);
 		finishTimerId = window.setTimeout(function () {
 			loadingActive = false;
+			loadingSoft = false;
 			document.body.classList.remove('app-ajax-loading');
+			document.body.classList.remove('app-ajax-loading--soft');
 			var overlay = el('app-ajax-overlay');
 			if (overlay) {
 				overlay.setAttribute('aria-hidden', 'true');
 			}
 			updateProgress(0);
 			finishTimerId = null;
-		}, 280);
+		}, loadingSoft ? 120 : 280);
 	}
 
 	function completeProgress() {
@@ -343,9 +351,9 @@
 		window.setTimeout(finishProgress, wait);
 	}
 
-	function setLoading(isLoading) {
+	function setLoading(isLoading, soft) {
 		if (isLoading) {
-			startProgress();
+			startProgress(!!soft);
 		} else {
 			completeProgress();
 		}
@@ -515,6 +523,19 @@
 			|| /\/style\/?$/.test(path)
 			|| /\/embroidery\/?$/.test(path)
 			|| /\/button\/?$/.test(path);
+	}
+
+	/** Order listing pages where soft (non-blocking) AJAX refresh is preferred. */
+	function isSoftAjaxListPath(path) {
+		path = normalizePath(path || '');
+		return path.indexOf('/order_status') !== -1
+			|| path.indexOf('/order_issue') !== -1
+			|| path.indexOf('/order_view_det') !== -1;
+	}
+
+	function mainContentHasTable() {
+		var main = document.querySelector(contentSelector);
+		return !!(main && main.querySelector('table'));
 	}
 
 	function isDataEntryFormPage(path) {
@@ -720,8 +741,10 @@
 
 	function showOfflineNavFail(urlObj) {
 		loadingActive = false;
+		loadingSoft = false;
 		stopProgressLoop();
 		document.body.classList.remove('app-ajax-loading');
+		document.body.classList.remove('app-ajax-loading--soft');
 		var overlay = el('app-ajax-overlay');
 		if (overlay) {
 			overlay.setAttribute('aria-hidden', 'true');
@@ -738,13 +761,25 @@
 		}
 	}
 
+	function resolveSoftFlag(options) {
+		if (options && typeof options.soft === 'boolean') {
+			return options.soft;
+		}
+		var path = options && options.urlObj ? options.urlObj.pathname : '';
+		if (isSoftAjaxListPath(path) && mainContentHasTable()) {
+			return true;
+		}
+		return false;
+	}
+
 	function ajaxRequest(options) {
 		var $ = getJq();
 		if (activeRequest && activeRequest.readyState !== 4) {
 			activeRequest.abort();
 		}
 
-		setLoading(true);
+		var soft = resolveSoftFlag(options);
+		setLoading(true, soft);
 
 		var offline = isAppOffline();
 		// Keep page nav snappy — long hangs feel like "stuck Saving".
@@ -783,8 +818,10 @@
 					return;
 				}
 				loadingActive = false;
+				loadingSoft = false;
 				stopProgressLoop();
 				document.body.classList.remove('app-ajax-loading');
+				document.body.classList.remove('app-ajax-loading--soft');
 				window.location.href = options.fallbackUrl || options.urlObj.href;
 			});
 		}).always(function (_xhr, status) {
@@ -795,11 +832,16 @@
 		});
 	}
 
-	function loadUrl(rawUrl, pushHistory) {
+	function loadUrl(rawUrl, pushHistory, loadOpts) {
+		loadOpts = loadOpts || {};
 		var url = new URL(rawUrl, window.location.href);
+		var soft =
+			typeof loadOpts.soft === 'boolean'
+				? loadOpts.soft
+				: isSoftAjaxListPath(url.pathname) && mainContentHasTable();
 		// Offline: serve from Cache API immediately — no 90% hang waiting on network.
 		if (isAppOffline()) {
-			setLoading(true);
+			setLoading(true, soft);
 			matchCachedHtml(url).then(function (html) {
 				if (html) {
 					handleAjaxResponse(html, url, pushHistory !== false);
@@ -811,7 +853,8 @@
 					method: 'GET',
 					urlObj: url,
 					fallbackUrl: url.href,
-					pushHistory: pushHistory
+					pushHistory: pushHistory,
+					soft: soft
 				});
 			});
 			return;
@@ -821,7 +864,8 @@
 			method: 'GET',
 			urlObj: url,
 			fallbackUrl: url.href,
-			pushHistory: pushHistory
+			pushHistory: pushHistory,
+			soft: soft
 		});
 	}
 
@@ -984,6 +1028,7 @@
 		}
 		stopProgressLoop();
 		document.body.classList.remove('app-ajax-loading');
+		document.body.classList.remove('app-ajax-loading--soft');
 		var overlay = el('app-ajax-overlay');
 		if (overlay) {
 			overlay.setAttribute('aria-hidden', 'true');
@@ -993,8 +1038,12 @@
 	});
 
 	window.AppAjaxShell = {
-		load: function (url) {
-			loadUrl(url, true);
+		load: function (url, opts) {
+			opts = opts || {};
+			loadUrl(url, opts.pushHistory !== false, opts);
+		},
+		loadSoft: function (url) {
+			loadUrl(url, true, { soft: true });
 		},
 		applyHtml: function (html, url, pushHistory) {
 			var u = typeof url === 'string' ? new URL(url, window.location.href) : url;
@@ -1004,6 +1053,7 @@
 		reinit: initPlugins,
 		shouldSkipUrl: shouldSkipUrl,
 		matchCachedHtml: matchCachedHtml,
-		isOffline: isAppOffline
+		isOffline: isAppOffline,
+		isSoftListPath: isSoftAjaxListPath
 	};
 })(window, document);

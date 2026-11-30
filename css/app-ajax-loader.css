@@ -109,3 +109,44 @@
 .app-ajax-loading .report-shell {
 	cursor: progress;
 }
+
+/* Soft refresh: top progress only — keep existing lists visible */
+.app-ajax-loading--soft #app-ajax-overlay {
+	opacity: 0 !important;
+	visibility: hidden !important;
+	pointer-events: none !important;
+}
+
+.app-ajax-loading--soft #app-ajax-progress {
+	opacity: 1;
+}
+
+.app-ajax-loading--soft .main-content,
+.app-ajax-loading--soft .report-shell {
+	cursor: progress;
+	opacity: 1;
+}
+
+/* Inline table refresh indicator (search / background sync) */
+.dz-table-refreshing {
+	position: relative;
+}
+
+.dz-table-refreshing::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	background: linear-gradient(90deg, transparent, var(--dz-primary, #0ea5e9), transparent);
+	background-size: 200% 100%;
+	animation: dzTableRefresh 1.1s linear infinite;
+	pointer-events: none;
+	z-index: 2;
+}
+
+@keyframes dzTableRefresh {
+	0% { background-position: 100% 0; }
+	100% { background-position: -100% 0; }
+}
