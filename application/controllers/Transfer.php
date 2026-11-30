@@ -149,35 +149,206 @@ class Transfer extends MY_Controller {
 		$data['fromdate'] = $status_filters['return_from'];
 		$data['todate'] = $status_filters['return_to'];
 		$data['stage'] = $status_filters['stage'];
+		// Lightweight shell — rows load via server-side DataTables JSON.
+		$data['orderdata'] = array();
+		$data['order_status_ssp_url'] = site_url('Transfer/order_status_data');
+		$data['employee'] = array();
+ 	$this->load->view('order_status',$data);
+	}
+
+	/**
+	 * DataTables server-side JSON for Order Status (current + delivered scopes).
+	 */
+	public function order_status_data()
+	{
+		$this->load->library('session');
+		$this->load->helper(array('url', 'esc'));
+		$this->load->model('Order_query_model', 'order_query');
+		header('Content-Type: application/json; charset=UTF-8');
+		header('Cache-Control: no-store, no-cache, must-revalidate');
+		if ( ! $this->session->userdata('user'))
+		{
+			echo json_encode(array('draw' => 0, 'recordsTotal' => 0, 'recordsFiltered' => 0, 'data' => array(), 'error' => 'session'));
+			return;
+		}
+
+		$os_scope = strtolower(trim((string) $this->input->post_get('scope', TRUE)));
+		if ($os_scope !== 'delivered')
+		{
+			$os_scope = 'current';
+		}
+
+		$filters = array(
+			'customer_name' => trim((string) $this->input->post_get('customer_name', TRUE)),
+			'order_no' => trim((string) $this->input->post_get('order_no', TRUE)),
+			'naap_no' => trim((string) $this->input->post_get('naap_no', TRUE)),
+			'mobile_no' => trim((string) $this->input->post_get('mobile_no', TRUE)),
+			'dt_q' => trim((string) $this->input->post_get('dt_q', TRUE)),
+			'return_from' => trim((string) $this->input->post_get('return_from', TRUE)),
+			'return_to' => trim((string) $this->input->post_get('return_to', TRUE)),
+			'order_from' => '',
+			'order_to' => '',
+			'stage' => trim((string) $this->input->post_get('stage', TRUE)),
+		);
+
+		$draw = (int) $this->input->post('draw');
+		$start = (int) $this->input->post('start');
+		$length = (int) $this->input->post('length');
+		$search_arr = $this->input->post('search');
+		$search = is_array($search_arr) && isset($search_arr['value']) ? trim((string) $search_arr['value']) : '';
+		if ($search === '' && $filters['dt_q'] !== '')
+		{
+			$search = $filters['dt_q'];
+		}
+
+		// Delivered: default last 30 days when no search/dates (same as page shell).
+		$has_lookup = ($search !== ''
+			|| $filters['order_no'] !== ''
+			|| $filters['naap_no'] !== ''
+			|| $filters['mobile_no'] !== ''
+			|| $filters['dt_q'] !== ''
+			|| $filters['customer_name'] !== '');
 		if ($os_scope === 'delivered')
 		{
-			$data['orderdata'] = $this->order_query->order_Status_D($status_filters);
-		}
-		else
-		{
-			$data['orderdata'] = $this->order_query->order_Status($status_filters);
-			// Belt-and-suspenders: Current never renders DELIVER rows.
-			if (is_array($data['orderdata']) && ! empty($data['orderdata']))
+			$filters['stage'] = '';
+			if ( ! $has_lookup && $filters['return_from'] === '' && $filters['return_to'] === '')
 			{
-				$kept = array();
-				foreach ($data['orderdata'] as $row)
-				{
-					$st = isset($row->status) ? strtoupper(trim((string) $row->status)) : '';
-					if ($st === 'DELIVER')
-					{
-						continue;
-					}
-					$kept[] = $row;
-				}
-				$data['orderdata'] = $kept;
+				$filters = $this->order_query->apply_default_order_date_filters($filters, 30, 120, FALSE);
 			}
 		}
-		if (empty($data['orderdata']))
+
+		$col_map = array(
+			0 => 'order_mst.trnno',
+			1 => 'employee.name',
+			2 => 'transfer_mst.EDATE',
+			3 => 'order_mst.EDATE',
+			4 => 'order_mst.RDATE',
+			5 => 'customer.Phone',
+			6 => 'customer.name',
+			7 => 'customer.man_napno',
+			8 => 'order_dtl.order_remarks',
+			9 => 'transfer_mst.dept',
+		);
+		$order_by = '';
+		$order_dir = 'ASC';
+		$order_post = $this->input->post('order');
+		if (is_array($order_post) && ! empty($order_post[0]) && is_array($order_post[0]))
 		{
-			$data['orderdata'] = array();
+			$col_idx = isset($order_post[0]['column']) ? (int) $order_post[0]['column'] : -1;
+			$dir_raw = isset($order_post[0]['dir']) ? strtolower((string) $order_post[0]['dir']) : 'asc';
+			if (isset($col_map[$col_idx]))
+			{
+				$order_by = $col_map[$col_idx];
+				$order_dir = ($dir_raw === 'desc') ? 'DESC' : 'ASC';
+			}
 		}
-				 	 $data['employee']= $this->master_data->get_dat(array('employee'));
- 	$this->load->view('order_status',$data);
+
+		$total = $this->order_query->count_order_status_ssp($os_scope, $filters, '');
+		$filtered = ($search === '')
+			? $total
+			: $this->order_query->count_order_status_ssp($os_scope, $filters, $search);
+		$rows = $this->order_query->get_order_status_ssp($os_scope, $filters, $start, $length, $search, $order_by, $order_dir);
+
+		$pay_label = function_exists('t') ? t('order_status_payment') : 'Payment';
+		$del_label = function_exists('t') ? t('order_status_deliver') : 'Deliver';
+		$deact_label = function_exists('t') ? t('order_status_deactivated') : 'Deactivated';
+		$delivered_label = function_exists('t') ? t('order_status_delivered_tab') : 'Delivered';
+
+		$data_out = array();
+		foreach ($rows as $row)
+		{
+			$order_no = isset($row->ORDERNO) ? (int) $row->ORDERNO : 0;
+			$line_sr = isset($row->ORDERSR) ? (int) $row->ORDERSR : (isset($row->SUITNO) ? (int) $row->SUITNO : 1);
+			$xfer_status = isset($row->status) ? trim((string) $row->status) : '';
+			$dept = isset($row->dept) ? strtoupper(trim((string) $row->dept)) : '';
+			$ostatus = isset($row->ostatus) ? (int) $row->ostatus : 0;
+			$is_deactivated = ($ostatus === 1) || $xfer_status === 'CANCEL' || $xfer_status === 'CANCEL_READY';
+			$is_delivered = (strtoupper($xfer_status) === 'DELIVER');
+			$is_ready = ( ! $is_delivered && ! $is_deactivated && $dept === 'STIT' && $xfer_status === 'Deactive');
+
+			$emp_name = isset($row->emp_name) ? trim((string) $row->emp_name) : '';
+			$emp_name = preg_replace('/\s*0{3,}\s*$/u', '', $emp_name);
+			$emp_name = trim((string) $emp_name);
+
+			$entry_raw = '';
+			if ($dept === 'CUT' || $dept === 'STIT')
+			{
+				$entry_raw = ! empty($row->TRANSFEREDATE) ? $row->TRANSFEREDATE : '';
+			}
+			if ($entry_raw === '' || $entry_raw === NULL)
+			{
+				$entry_raw = ! empty($row->ORDERDATE) ? $row->ORDERDATE : '';
+			}
+			$order_date = ! empty($row->ORDERDATE) ? $row->ORDERDATE : '';
+			$return_date = ! empty($row->ORDERRDATE) ? $row->ORDERRDATE : '';
+
+			if ($is_deactivated)
+			{
+				$status_html = '<span class="badge badge-danger">'.esc_html($deact_label).'</span>';
+			}
+			elseif ($is_delivered)
+			{
+				$status_html = '<span class="badge badge-secondary os-badge--delivered">'.esc_html($delivered_label).'</span>';
+			}
+			elseif ($dept === 'HO')
+			{
+				$status_html = 'Booking';
+			}
+			elseif ($dept === 'CUT')
+			{
+				$status_html = 'Cutting';
+			}
+			elseif ($dept === 'HO2')
+			{
+				$status_html = 'After Cutting';
+			}
+			elseif ($dept === 'STIT' && $xfer_status !== 'Deactive')
+			{
+				$status_html = 'Stitching';
+			}
+			elseif ($is_ready)
+			{
+				$status_html = '<span class="badge badge-success os-badge--ready">Ready 4 Deliver</span>';
+			}
+			else
+			{
+				$status_html = esc_html($dept);
+			}
+
+			$cust = isset($row->name) ? (string) $row->name : '';
+			$actions = '<button type="button" class="btn btn-sm btn-outline-primary dz-btn--outlined btn-os-payment"'
+				.' data-order-id="'.$order_no.'" data-customer="'.esc_attr($cust).'">'.esc_html($pay_label).'</button>';
+			if ($is_ready)
+			{
+				$actions .= ' <button type="button" class="btn btn-sm btn-success dz-btn--filled btn-os-deliver ml-1"'
+					.' data-order-id="'.$order_no.'" data-customer="'.esc_attr($cust).'">'.esc_html($del_label).'</button>';
+			}
+
+			$phone = isset($row->Phone) ? (string) $row->Phone : '';
+			$phone_digits = preg_replace('/\D+/', '', $phone);
+			$order_display = $order_no.'-'.$line_sr;
+
+			$data_out[] = array(
+				'<span data-search="'.esc_attr($order_no.' '.$order_display).'">'.esc_html($order_display).'</span>',
+				esc_html($emp_name),
+				($entry_raw !== '' && $entry_raw !== NULL) ? date('d-m-Y', strtotime($entry_raw)) : '',
+				($order_date !== '' && $order_date !== NULL) ? date('d-m-Y', strtotime($order_date)) : '',
+				($return_date !== '' && $return_date !== NULL) ? date('d-m-Y', strtotime($return_date)) : '',
+				'<span data-search="'.esc_attr($phone_digits.' '.$phone).'">'.esc_html($phone).'</span>',
+				esc_html($cust),
+				esc_html(isset($row->man_napno) ? (string) $row->man_napno : ''),
+				esc_html(isset($row->order_remarks) ? (string) $row->order_remarks : ''),
+				$status_html,
+				'<span class="os-actions-cell">'.$actions.'</span>',
+			);
+		}
+
+		echo json_encode(array(
+			'draw' => $draw,
+			'recordsTotal' => $total,
+			'recordsFiltered' => $filtered,
+			'data' => $data_out,
+		));
 	}
 	
 	public function order_StatusD()

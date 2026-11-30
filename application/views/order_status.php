@@ -56,12 +56,7 @@ $this->load->helper('ui');
 										$os_naap_no = '';
 										$os_mobile_no = '';
 									}
-									$employee_by_no = array();
-									if (isset($employee) && is_array($employee)) {
-										foreach ($employee as $employees) {
-											$employee_by_no[$employees->empno] = $employees->name;
-										}
-									}
+									$os_ssp_url = isset($order_status_ssp_url) ? (string) $order_status_ssp_url : site_url('Transfer/order_status_data');
 									?>
 									<style>
 										.os-scope-toggle { display: inline-flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
@@ -107,7 +102,12 @@ $this->load->helper('ui');
 									<section>
  
 			<div class="demo-html"></div>
-			<table id="example" class="display" style="width:100%" data-order-list-table="1" data-os-via-dt="<?php echo $os_via_dt ? '1' : '0'; ?>" data-os-dt-seed="<?php echo esc_attr($os_dt_seed); ?>">
+			<table id="example" class="display" style="width:100%"
+				data-order-list-table="1"
+				data-ssp="1"
+				data-ssp-url="<?php echo esc_attr($os_ssp_url); ?>"
+				data-os-via-dt="<?php echo $os_via_dt ? '1' : '0'; ?>"
+				data-os-dt-seed="<?php echo esc_attr($os_dt_seed); ?>">
 			<thead>
 					<tr>
 						<th>Order #</th>
@@ -124,123 +124,7 @@ $this->load->helper('ui');
 						<th><?php echo t('order_status_actions'); ?></th>
 					</tr>
 				</thead>
-				<tbody>
-				<?php 
-				$order = 0 ;
-				$sr = 1 ;
-			 foreach($orderdata as $orderdata){
-			 $xfer_status = isset($orderdata->status) ? trim((string) $orderdata->status) : '';
-			 // Current tab: never show Delivered (use Delivered tab for those).
-			 if ( ! $os_is_delivered_scope && strtoupper($xfer_status) === 'DELIVER')
-			 {
-				 continue;
-			 }
-				 if($orderdata->ostatus == 0)
-				 {
-		if($orderdata->ORDERNO != $order  )
-			{
-						$order  = $orderdata->ORDERNO;
-						$sr = 1;
-						
-			}
-			 else
-			 {
-				 $sr = $sr + 1;
-			 }
-			 $is_deactivated = (isset($orderdata->ostatus) && (int) $orderdata->ostatus === 1)
-			 	|| $xfer_status === 'CANCEL' || $xfer_status === 'CANCEL_READY';
-			 $is_delivered = (strtoupper($xfer_status) === 'DELIVER');
-			 // Ready 4 Deliver = stitching complete (STIT + Deactive). Deliver only on those rows.
-			 $is_ready = ( ! $is_delivered && ! $is_deactivated && isset($orderdata->dept) && $orderdata->dept === 'STIT' && $xfer_status === 'Deactive');
-			 $show_deliver = $is_ready;
-						                    ?>
-					<tr>
-						<td data-search="<?php echo esc_attr($orderdata->ORDERNO.' '.$orderdata->ORDERNO.'-'.$sr); ?>"><?php echo $orderdata->ORDERNO.'-'.$sr; ?></td>
-						 <td>
-						<?php echo isset($employee_by_no[$orderdata->empno]) ? $employee_by_no[$orderdata->empno] : ''; ?>
-						
-						
-						</td>
-						<td><?php
-					 
-								if($orderdata->dept == 'CUT' or $orderdata->dept == 'STIT')
-							 {
-								$originalDate =  $orderdata->TRANSFEREDATE;
-								
-							}
-							else{ 
-								$originalDate =  $orderdata->ORDERDATE;
-							}
-						
-						 
-						$newDate = date("d-m-Y", strtotime($originalDate));
-					
-					
-					
-							 
-
-						echo $newDate; ?></td>
-						<td><?php
-						echo !empty($orderdata->ORDERDATE) ? date('d-m-Y', strtotime($orderdata->ORDERDATE)) : '';
-						?></td>
-						<td><?php
-						echo !empty($orderdata->ORDERRDATE) ? date('d-m-Y', strtotime($orderdata->ORDERRDATE)) : '';
-						?></td>
-						<td data-search="<?php echo esc_attr(preg_replace('/\D+/', '', (string) $orderdata->Phone).' '.$orderdata->Phone); ?>"><?php echo $orderdata->Phone; ?></td>
-						<td><?php echo $orderdata->name; ?></td>
-						<td><?php echo $orderdata->man_napno; ?></td>
-						<td><?php echo $orderdata->order_remarks; ?></td>
-						
-						<td><?php
-						  if ($is_deactivated)
-						  {
-							echo '<span class="badge badge-danger">'.esc_html(t('order_status_deactivated')).'</span>';
-						  }
-						  elseif ($is_delivered)
-						  {
-							echo '<span class="badge badge-secondary os-badge--delivered">'.esc_html(t('order_status_delivered_tab')).'</span>';
-						  }
-						  elseif($orderdata->dept == 'HO')
-						  {
-							echo "Booking";
-						  }			
-						elseif($orderdata->dept == 'CUT')
-						{
-							echo "Cutting";
-						}
-						elseif($orderdata->dept == 'HO2')
-						{
-							echo "After Cutting";
-						}
-						elseif($orderdata->dept == 'STIT' and $orderdata->status != 'Deactive')
-						{
-							echo "Stitching";
-						}
-							elseif($orderdata->dept == 'STIT' and $orderdata->status == 'Deactive')
-						{
-							echo '<span class="badge badge-success os-badge--ready">Ready 4 Deliver</span>';
-						}
-						   ?></td>
-						<td class="os-actions-cell">
-							<button type="button"
-								class="btn btn-sm btn-outline-primary dz-btn--outlined btn-os-payment"
-								data-order-id="<?php echo (int) $orderdata->ORDERNO; ?>"
-								data-customer="<?php echo esc_attr($orderdata->name); ?>">
-								<?php echo t('order_status_payment'); ?>
-							</button>
-							<?php if ($show_deliver) { ?>
-							<button type="button"
-								class="btn btn-sm btn-success dz-btn--filled btn-os-deliver ml-1"
-								data-order-id="<?php echo (int) $orderdata->ORDERNO; ?>"
-								data-customer="<?php echo esc_attr($orderdata->name); ?>">
-								<?php echo t('order_status_deliver'); ?>
-							</button>
-							<?php } ?>
-						</td>
-					 
-					</tr>
-			 <?php  }  } ?>		
-									</tbody>
+				<tbody></tbody>
 				 
 			</table>
 			 

@@ -120,7 +120,7 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=19"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=20"></script>
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
@@ -164,7 +164,7 @@ else
 	<script src="<?php echo base_url(); ?>js/offline/connectivity.js?v=6"></script>
 	<script src="<?php echo base_url(); ?>js/offline/sync-engine.js?v=11"></script>
 	<script src="<?php echo base_url(); ?>js/offline/search.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=9"></script>
+	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=10"></script>
 	<script src="<?php echo base_url(); ?>js/offline/nav.js?v=3"></script>
 	<script src="<?php echo base_url(); ?>js/offline/forms.js?v=11"></script>
 	<script src="<?php echo base_url(); ?>js/offline/prefetch.js?v=5"></script>

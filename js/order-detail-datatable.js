@@ -536,6 +536,66 @@
 		return v === 'delivered' ? 'delivered' : 'current';
 	}
 
+	function osCsrfFields() {
+		var name = $('meta[name="csrf-token-name"]').attr('content') || 'dz_csrf_token';
+		var val = $('meta[name="csrf-token-value"]').attr('content') || '';
+		if (!val) {
+			var cookieName = $('meta[name="csrf-cookie-name"]').attr('content') || 'dz_csrf_cookie';
+			var m = document.cookie.match(
+				new RegExp('(?:^|; )' + cookieName.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&') + '=([^;]*)')
+			);
+			if (m && m[1]) {
+				val = decodeURIComponent(m[1]);
+			}
+		}
+		var out = {};
+		if (val) {
+			out[name] = val;
+		}
+		return out;
+	}
+
+	function osReadFormFilters() {
+		var $form = $('#os-status-filter-form');
+		var out = {
+			scope: orderStatusScope(),
+			stage: '',
+			return_from: '',
+			return_to: '',
+			dt_q: ''
+		};
+		if (!$form.length) {
+			return out;
+		}
+		['stage', 'return_from', 'return_to', 'dt_q'].forEach(function (name) {
+			var el = $form.find('[name="' + name + '"]');
+			if (el.length) {
+				out[name] = String(el.val() || '').replace(/^\s+|\s+$/g, '');
+			}
+		});
+		out.scope = orderStatusScope();
+		return out;
+	}
+
+	function osCacheRowsToDtData(rows) {
+		return (rows || []).map(function (r) {
+			var status = String((r && r.status_label) || (r && r.stage) || '');
+			return [
+				String((r && r.order_display) || (r && r.order_no) || ''),
+				String((r && r.emp_name) || ''),
+				String((r && r.entry_date) || ''),
+				String((r && r.order_date) || ''),
+				String((r && r.return_date) || ''),
+				String((r && r.phone) || ''),
+				String((r && r.customer) || ''),
+				String((r && r.naap_no) || ''),
+				String((r && r.remarks) || ''),
+				status,
+				''
+			];
+		});
+	}
+
 	window.initOrderListDataTable = function () {
 		var $table = $('table#example[data-order-list-table]');
 		if (!$table.length || !$.fn.DataTable) {
@@ -555,109 +615,281 @@
 				: null;
 
 		if ($.fn.DataTable.isDataTable($table[0])) {
-			$table.DataTable().destroy();
+			try {
+				$table.DataTable().destroy();
+			} catch (eDestroy) {
+				/* ignore */
+			}
 		}
+
 		var viaDt = String($table.attr('data-os-via-dt') || '') === '1';
 		var seed = String($table.attr('data-os-dt-seed') || '');
-		if (!seed && viaDt === false && preserveVal) {
-			seed = '';
+		if (!seed && preserveVal) {
+			seed = preserveVal;
 		}
-		var dt = $table.DataTable({
-			pagingType: 'full_numbers',
-			searching: true,
-			searchDelay: 10000
-		});
+		var sspUrl = String($table.attr('data-ssp-url') || '');
+		var useSsp = String($table.attr('data-ssp')) === '1' && sspUrl !== '';
+		var offline = isOfflineNow();
 
-		// Current tab safety net: drop any Delivered rows the server/cache still sent.
-		if (orderStatusScope() === 'current') {
-			var deliveredIndexes = [];
-			dt.rows({ search: 'none' }).every(function () {
-				var node = this.node();
-				if (!node || !node.cells || node.cells.length < 10) {
-					return;
-				}
-				var statusText = String(node.cells[9].textContent || '')
-					.replace(/\s+/g, ' ')
-					.replace(/^\s+|\s+$/g, '');
-				if (/^delivered$/i.test(statusText)) {
-					deliveredIndexes.push(this.index());
+		function finishClient(dtOpts) {
+			var dt = $table.DataTable(
+				$.extend(
+					true,
+					{
+						pagingType: 'full_numbers',
+						pageLength: 25,
+						lengthMenu: [
+							[10, 25, 50, 100],
+							[10, 25, 50, 100]
+						],
+						searching: true,
+						searchDelay: 10000,
+						ordering: true,
+						order: [[4, 'asc']]
+					},
+					dtOpts || {}
+				)
+			);
+			var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
+			bindUniversalSearch({
+				dt: dt,
+				$filter: $filter,
+				$table: $table,
+				seed: viaDt ? seed : seed,
+				formSelector: '#os-status-filter-form',
+				offlineLookup: function (lookup) {
+					if (
+						window.DarziOffline &&
+						window.DarziOffline.lists &&
+						typeof window.DarziOffline.lists.applyOrderStatusFilters === 'function'
+					) {
+						window.DarziOffline.lists.applyOrderStatusFilters(
+							orderStatusScope(),
+							{
+								customer_name: '',
+								order_no: '',
+								naap_no: '',
+								mobile_no: '',
+								stage: '',
+								dt_q: lookup.value
+							},
+							{ keepSearch: String(lookup.value || '') }
+						);
+					}
+				},
+				expandFromCache: function (lookup) {
+					if (
+						!window.DarziOffline ||
+						!window.DarziOffline.lists ||
+						typeof window.DarziOffline.lists.expandOrderStatusFromCache !== 'function'
+					) {
+						return Promise.resolve(false);
+					}
+					return window.DarziOffline.lists.expandOrderStatusFromCache(
+						orderStatusScope(),
+						lookup.value
+					);
+				},
+				buildLookupUrl: function (lookup) {
+					var params = new URLSearchParams();
+					params.set('scope', orderStatusScope());
+					params.set('dt_q', lookup.value);
+					params.set('via', 'dt');
+					appendFormFilters(params, '#os-status-filter-form', ['stage']);
+					return orderStatusFormAction() + '?' + params.toString();
+				},
+				buildClearUrl: function () {
+					var params = new URLSearchParams();
+					params.set('scope', orderStatusScope());
+					appendFormFilters(params, '#os-status-filter-form', [
+						'return_from',
+						'return_to',
+						'stage'
+					]);
+					return orderStatusFormAction() + '?' + params.toString();
 				}
 			});
-			if (deliveredIndexes.length) {
-				dt.rows(deliveredIndexes).remove().draw(false);
+			if (preserveFocus) {
+				restoreFilterCaret($filter.get(0), preserveStart, preserveEnd);
 			}
+			return dt;
 		}
 
-		var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
-		var effectiveSeed = seed || (viaDt ? seed : '');
-		if (preserveVal !== '' && !effectiveSeed) {
-			// Keep typed value during reinit without forcing server seed.
-			$filter.val(preserveVal);
-			dt.search(preserveVal).draw(false);
-			$filter.val(preserveVal);
-		}
-
-		bindUniversalSearch({
-			dt: dt,
-			$filter: $filter,
-			$table: $table,
-			seed: viaDt ? seed : '',
-			formSelector: '#os-status-filter-form',
-			offlineLookup: function (lookup) {
-				if (
-					window.DarziOffline &&
-					window.DarziOffline.lists &&
-					typeof window.DarziOffline.lists.applyOrderStatusFilters === 'function'
-				) {
-					window.DarziOffline.lists.applyOrderStatusFilters(
-						orderStatusScope(),
-						{
-							customer_name: '',
-							order_no: '',
-							naap_no: '',
-							mobile_no: '',
-							stage: '',
-							dt_q: lookup.value
-						},
-						{ keepSearch: String(lookup.value || '') }
-					);
+		function startSsp(initialSearch) {
+			markTableRefreshing($table, true);
+			var dt = $table.DataTable({
+				pagingType: 'full_numbers',
+				pageLength: 25,
+				lengthMenu: [
+					[10, 25, 50, 100],
+					[10, 25, 50, 100]
+				],
+				searching: true,
+				searchDelay: 320,
+				processing: true,
+				serverSide: true,
+				ordering: true,
+				order: [[4, 'asc']],
+				columnDefs: [{ orderable: false, targets: 10 }],
+				ajax: {
+					url: sspUrl,
+					type: 'POST',
+					cache: false,
+					data: function (d) {
+						var csrf = osCsrfFields();
+						Object.keys(csrf).forEach(function (k) {
+							d[k] = csrf[k];
+						});
+						var f = osReadFormFilters();
+						d.scope = f.scope;
+						d.stage = f.stage;
+						d.return_from = f.return_from;
+						d.return_to = f.return_to;
+						d._ts = Date.now();
+					},
+					dataSrc: function (json) {
+						markTableRefreshing($table, false);
+						return (json && json.data) || [];
+					},
+					error: function () {
+						markTableRefreshing($table, false);
+						if (
+							window.DarziOffline &&
+							window.DarziOffline.lists &&
+							typeof window.DarziOffline.lists.orderStatusRows === 'function'
+						) {
+							window.DarziOffline.lists.orderStatusRows(orderStatusScope()).then(function (rows) {
+								if ($.fn.DataTable.isDataTable($table[0])) {
+									try {
+										$table.DataTable().destroy();
+									} catch (e2) {
+										/* ignore */
+									}
+								}
+								finishClient({
+									serverSide: false,
+									processing: false,
+									data: osCacheRowsToDtData(rows)
+								});
+							});
+						}
+					}
+				},
+				drawCallback: function () {
+					markTableRefreshing($table, false);
+					var $wrap = $table.closest('.dataTables_wrapper');
+					if ($wrap.length) {
+						$wrap.removeClass('dz-table-refreshing');
+					}
 				}
-			},
-			expandFromCache: function (lookup) {
-				if (
-					!window.DarziOffline ||
-					!window.DarziOffline.lists ||
-					typeof window.DarziOffline.lists.expandOrderStatusFromCache !== 'function'
-				) {
-					return Promise.resolve(false);
-				}
-				return window.DarziOffline.lists.expandOrderStatusFromCache(
-					orderStatusScope(),
-					lookup.value
-				);
-			},
-			buildLookupUrl: function (lookup) {
-				var params = new URLSearchParams();
-				params.set('scope', orderStatusScope());
-				params.set('dt_q', lookup.value);
-				params.set('via', 'dt');
-				appendFormFilters(params, '#os-status-filter-form', ['stage']);
-				return orderStatusFormAction() + '?' + params.toString();
-			},
-			buildClearUrl: function () {
-				var params = new URLSearchParams();
-				params.set('scope', orderStatusScope());
-				appendFormFilters(params, '#os-status-filter-form', [
-					'return_from',
-					'return_to',
-					'stage'
-				]);
-				return orderStatusFormAction() + '?' + params.toString();
+			});
+			var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
+			styleSearchInput($filter);
+			if (initialSearch) {
+				$filter.val(initialSearch);
+				dt.search(initialSearch).draw();
 			}
-		});
-
-		if (preserveFocus) {
-			restoreFilterCaret($filter.get(0), preserveStart, preserveEnd);
+			// Keep hidden dt_q in sync for form submits (scope / dates / stage).
+			$('#os-status-filter-form')
+				.off('submit.osSspSearch')
+				.on('submit.osSspSearch', function () {
+					var $hidden = $(this).find('input[name="dt_q"]');
+					if ($hidden.length) {
+						$hidden.val(String($filter.val() || '').replace(/^\s+|\s+$/g, ''));
+					}
+				});
+			$filter.off('input.osSspDtq').on('input.osSspDtq', function () {
+				var $hidden = $('#os-dt-q-input');
+				if ($hidden.length) {
+					$hidden.val(String($(this).val() || '').replace(/^\s+|\s+$/g, ''));
+				}
+			});
+			if (preserveFocus) {
+				restoreFilterCaret($filter.get(0), preserveStart, preserveEnd);
+			}
+			return dt;
 		}
+
+		if (useSsp && offline) {
+			if (
+				window.DarziOffline &&
+				window.DarziOffline.lists &&
+				typeof window.DarziOffline.lists.orderStatusRows === 'function'
+			) {
+				window.DarziOffline.lists.orderStatusRows(orderStatusScope()).then(function (rows) {
+					var q = String(seed || '').toLowerCase();
+					var filtered = rows || [];
+					if (q) {
+						filtered = filtered.filter(function (r) {
+							var blob = [
+								r.order_no,
+								r.order_display,
+								r.phone,
+								r.customer,
+								r.naap_no,
+								r.emp_name,
+								r.status_label
+							]
+								.join(' ')
+								.toLowerCase();
+							return blob.indexOf(q) !== -1;
+						});
+					}
+					finishClient({
+						serverSide: false,
+						processing: false,
+						data: osCacheRowsToDtData(filtered)
+					});
+				});
+				return;
+			}
+			finishClient({ data: [] });
+			return;
+		}
+
+		if (useSsp && !offline) {
+			// Cache-first: paint IndexedDB snapshot, then upgrade to SSP.
+			var cachePromise =
+				window.DarziOffline &&
+				window.DarziOffline.lists &&
+				typeof window.DarziOffline.lists.orderStatusRows === 'function'
+					? window.DarziOffline.lists.orderStatusRows(orderStatusScope())
+					: Promise.resolve([]);
+			cachePromise.then(function (rows) {
+				if (!$.contains(document.documentElement, $table[0])) {
+					return;
+				}
+				if (rows && rows.length) {
+					finishClient({
+						serverSide: false,
+						processing: true,
+						data: osCacheRowsToDtData(rows)
+					});
+					var $wrap = $table.closest('.dataTables_wrapper');
+					if ($wrap.length) {
+						$wrap.addClass('dz-table-refreshing');
+					}
+					window.setTimeout(function () {
+						if (!$.contains(document.documentElement, $table[0])) {
+							return;
+						}
+						if ($.fn.DataTable.isDataTable($table[0])) {
+							try {
+								$table.DataTable().destroy();
+							} catch (e3) {
+								/* ignore */
+							}
+						}
+						startSsp(seed || '');
+					}, 40);
+					return;
+				}
+				startSsp(seed || '');
+			});
+			return;
+		}
+
+		// Legacy non-SSP fallback (should not hit for Order Status shell).
+		finishClient({});
 	};
 })(window, window.jQuery);

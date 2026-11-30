@@ -585,12 +585,38 @@ class Order_query_model extends CI_Model
       'KL', 'FPL', 'BL', 'Teera', 'BP', 'CL', 'Chaati', 'Gala', 'Poncha_Choraic', 'Poncha_Chorai',
       'Shalwar_Lenght', 'Asan', 'Side_Pocket_Size', 'SC', 'BG', 'Lambai', 'Poncha', 'shalwar_Asan',
       'Peeir', 'PLambai', 'PPoncha', 'PAsan', 'PPeeir', 'PentLambai', 'pentWaiste', 'HIP', 'PentPoncha',
-      'PentThai', 'SLambai', 'SBazoo', 'STeera', 'SGeera', 'geera', 'SChaati', 'SKamar', 'SGaala',
+      'PentThai', 'PentPat', 'PentGhutna', 'PentPonchaMori',
+      'SLambai', 'SBazoo', 'STeera', 'SGeera', 'geera', 'SChaati', 'SKamar', 'SGaala',
       'CoatLambai', 'CoatBazoo', 'CoatTeera', 'CoatChaati', 'CoatHIP', 'CoatKamar', 'crossback',
-      'wastLambai', 'wastTeera', 'wastChaati', 'wastHIP', 'wastKamar', 'pait', 'WASIT', 'CKC',
-      'FRONT_Pocket_Size', 'CAKLAMBAI', 'KAAFCURAI', 'MODA_CURAI', 'CoatGaala', 'wastGaala',
-      'remarks_kurta', 'remarks_pajama', 'remarks_pent', 'remarks_shirt', 'remarks_coat', 'remarks_waistcoat',
+      'CoatGaala', 'CoatDola', 'CoatBazooMori', 'CoatLambaiBack',
+      'SherwaniHIP', 'SherwaniDola', 'SherwaniBazooMori', 'SherwaniCrossback', 'SherwaniLambaiBack',
+      // Pant Coat (پینٹ کوٹ) — dedicated PC* columns used by measurement tab + print.
+      'PCCoatLambai', 'PCCoatChaati', 'PCCoatKamar', 'PCCoatTeera', 'PCCoatBazoo', 'PCCoatGaala',
+      'PCCoatHIP', 'PCCoatDola', 'PCCoatBazooMori', 'PCCoatLambaiBack', 'PCCrossback',
+      'PCPentLambai', 'PCpentWaiste', 'PCHIP', 'PCPentPat', 'PCPentThai', 'PCPentGhutna',
+      'PCPentPonchaMori', 'PCPentPoncha',
+      'wastLambai', 'wastTeera', 'wastChaati', 'wastHIP', 'wastKamar', 'wastGaala',
+      'pait', 'WASIT', 'CKC', 'FRONT_Pocket_Size', 'CAKLAMBAI', 'KAAFCURAI', 'MODA_CURAI',
+      'remarks_kurta', 'remarks_pajama', 'remarks_pent', 'remarks_shirt', 'remarks_coat',
+      'remarks_sherwani', 'remarks_waistcoat', 'remarks_pentcoat',
     );
+  }
+
+  protected function _measurement_table_has_column($table, $column)
+  {
+    static $cache = array();
+    $table = trim((string) $table);
+    $column = trim((string) $column);
+    if ($table === '' || $column === '')
+    {
+      return FALSE;
+    }
+    $key = $table.'.'.$column;
+    if ( ! isset($cache[$key]))
+    {
+      $cache[$key] = $this->db->field_exists($column, $table);
+    }
+    return (bool) $cache[$key];
   }
 
   function _measurement_snap_select_sql()
@@ -598,7 +624,20 @@ class Order_query_model extends CI_Model
     $parts = array();
     foreach ($this->measurement_snap_field_names() as $col)
     {
-      $parts[] = 'COALESCE(NULLIF(TRIM(oms.`'.$col.'`), \'\'), measurement.`'.$col.'`) AS `'.$col.'`';
+      if ( ! $this->_measurement_table_has_column('measurement', $col))
+      {
+        continue;
+      }
+      // Prefer order snap when column exists; always fall back to live measurement
+      // (old snaps / missing PC* snap columns still print current nap).
+      if ($this->_measurement_table_has_column('order_measurement_snap', $col))
+      {
+        $parts[] = 'COALESCE(NULLIF(TRIM(oms.`'.$col.'`), \'\'), measurement.`'.$col.'`) AS `'.$col.'`';
+      }
+      else
+      {
+        $parts[] = 'measurement.`'.$col.'` AS `'.$col.'`';
+      }
     }
     return implode(', ', $parts);
   }
@@ -782,6 +821,10 @@ class Order_query_model extends CI_Model
 
     foreach ($this->measurement_snap_field_names() as $field)
     {
+      if ( ! $this->_measurement_table_has_column('order_measurement_snap', $field))
+      {
+        continue;
+      }
       if (isset($measurement_row->$field))
       {
         $data[$field] = $measurement_row->$field;
@@ -1896,6 +1939,75 @@ class Order_query_model extends CI_Model
   }
   
   
+	/**
+	 * Current Order Status from-clause: order + latest transfer per suit line.
+	 * Uses indexed correlated MAX(trnno) — measured faster than derived JOIN on MariaDB 11
+	 * (derived was rewritten to LATERAL and slowed page queries).
+	 */
+	protected function _from_latest_transfer_current()
+	{
+		$this->db->from('order_mst');
+		$this->db->join('transfer_mst', 'transfer_mst.order_id = order_mst.trnno');
+		$this->db->where(
+			'transfer_mst.trnno = (SELECT MAX(t2.trnno) FROM transfer_mst t2 WHERE t2.order_id = transfer_mst.order_id AND t2.sr = transfer_mst.sr)',
+			NULL,
+			FALSE
+		);
+	}
+
+	/**
+	 * Shared stage / ostatus rules for current Order Status (non-delivered).
+	 */
+	protected function _apply_order_status_current_stage_rules($filters, $has_lookup)
+	{
+		$this->db->where("UPPER(TRIM(transfer_mst.status)) <> 'DELIVER'", NULL, FALSE);
+		if ( ! $has_lookup)
+		{
+			$this->db->where('(order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')', NULL, FALSE);
+		}
+		$stage = isset($filters['stage']) ? trim((string) $filters['stage']) : '';
+		if ($stage === 'HO' || $stage === 'CUT' || $stage === 'HO2' || $stage === 'STIT')
+		{
+			$this->db->where('transfer_mst.dept', $stage);
+			$this->db->where('transfer_mst.status', 'Active');
+		}
+		elseif ($stage === 'READY')
+		{
+			$this->db->where('transfer_mst.dept', 'STIT');
+			$this->db->where('transfer_mst.status', 'Deactive');
+		}
+		elseif ($stage === 'DELIVERED')
+		{
+			$this->db->where('1 = 0', NULL, FALSE);
+		}
+		elseif ($has_lookup)
+		{
+			// Lookup: latest row even if CANCEL / CANCEL_READY. DELIVER excluded above.
+		}
+		else
+		{
+			$this->db->group_start();
+			$this->db->where('transfer_mst.status', 'Active');
+			$this->db->or_group_start();
+			$this->db->where('transfer_mst.dept', 'STIT');
+			$this->db->where('transfer_mst.status', 'Deactive');
+			$this->db->group_end();
+			$this->db->group_end();
+		}
+	}
+
+	protected function _order_status_has_lookup($filters)
+	{
+		$filters = is_array($filters) ? $filters : array();
+		return (
+			(isset($filters['order_no']) && trim((string) $filters['order_no']) !== '')
+			|| (isset($filters['naap_no']) && trim((string) $filters['naap_no']) !== '')
+			|| (isset($filters['mobile_no']) && trim((string) $filters['mobile_no']) !== '')
+			|| (isset($filters['dt_q']) && trim((string) $filters['dt_q']) !== '')
+			|| (isset($filters['customer_name']) && trim((string) $filters['customer_name']) !== '')
+		);
+	}
+
    function order_Status($filters = array(), $fromdate = '', $todate = '', $stage = '')
   {
 	$filters = $this->_normalize_order_status_filters($filters, $fromdate, $todate, '');
@@ -1903,67 +2015,15 @@ class Order_query_model extends CI_Model
 	{
 		$filters['stage'] = trim((string) $stage);
 	}
-	// Stage (incl. All) loads without requiring dates/search — optional filters only.
-	$has_lookup = (
-		(isset($filters['order_no']) && trim((string) $filters['order_no']) !== '')
-		|| (isset($filters['naap_no']) && trim((string) $filters['naap_no']) !== '')
-		|| (isset($filters['mobile_no']) && trim((string) $filters['mobile_no']) !== '')
-		|| (isset($filters['dt_q']) && trim((string) $filters['dt_q']) !== '')
-		|| (isset($filters['customer_name']) && trim((string) $filters['customer_name']) !== '')
-	);
+	$has_lookup = $this->_order_status_has_lookup($filters);
 
 	$this->_select_order_status_fields();
-    $this->db->from('order_mst');
-	$this->db->join('transfer_mst', 'transfer_mst.order_id = order_mst.trnno');
+	$this->_from_latest_transfer_current();
 	$this->db->join('order_dtl', 'order_dtl.order_trnno = transfer_mst.order_id and order_dtl.trnno = transfer_mst.sr');
 	$this->db->join('measurement', 'measurement.code = order_mst.naap_no');
 	$this->db->join('customer', 'customer.code = measurement.customer_code');
-	// Current status only: latest transfer row per suit line.
-	$this->db->where(
-		'transfer_mst.trnno = (SELECT MAX(t2.trnno) FROM transfer_mst t2 WHERE t2.order_id = transfer_mst.order_id AND t2.sr = transfer_mst.sr)',
-		NULL,
-		FALSE
-	);
-	// Current tab never includes already-delivered lines (Delivered tab only).
-	$this->db->where("UPPER(TRIM(transfer_mst.status)) <> 'DELIVER'", NULL, FALSE);
 	$this->_apply_order_status_detail_filters($filters);
-	// Exact lookup (order # / phone / naap): also show deactivated — otherwise staff
-	// think the order "vanished" when it was only soft-deactivated.
-	if ( ! $has_lookup)
-	{
-		$this->db->where('(order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')', NULL, FALSE);
-	}
-	if ($filters['stage'] === 'HO' || $filters['stage'] === 'CUT' || $filters['stage'] === 'HO2' || $filters['stage'] === 'STIT')
-	{
-		$this->db->where('transfer_mst.dept', $filters['stage']);
-		$this->db->where('transfer_mst.status', 'Active');
-	}
-	elseif ($filters['stage'] === 'READY')
-	{
-		$this->db->where('transfer_mst.dept', 'STIT');
-		$this->db->where('transfer_mst.status', 'Deactive');
-	}
-	elseif ($filters['stage'] === 'DELIVERED')
-	{
-		// Delivered history stays on Order Status D / delivered report — not here.
-		$this->db->where('1 = 0', NULL, FALSE);
-	}
-	elseif ($has_lookup)
-	{
-		// Lookup: show latest row even if CANCEL / CANCEL_READY so staff can
-		// still find soft-deactivated suits. DELIVER already excluded above.
-	}
-	else
-	{
-		// All: Active pipeline + Ready for deliver — never already-delivered lines.
-		$this->db->group_start();
-		$this->db->where('transfer_mst.status', 'Active');
-		$this->db->or_group_start();
-		$this->db->where('transfer_mst.dept', 'STIT');
-		$this->db->where('transfer_mst.status', 'Deactive');
-		$this->db->group_end();
-		$this->db->group_end();
-	}
+	$this->_apply_order_status_current_stage_rules($filters, $has_lookup);
 	$this->db->order_by('order_mst.RDATE', 'ASC');
 	$this->db->order_by('order_mst.trnno', 'ASC');
 	$row_limit = 200;
@@ -1971,7 +2031,6 @@ class Order_query_model extends CI_Model
 	{
 		$row_limit = min(5000, (int) $filters['row_limit']);
 	}
-	// Lookups (phone / naap / order #) need a wider cap so every open suit shows.
 	if ($has_lookup && ( ! isset($filters['row_limit']) || (int) $filters['row_limit'] <= 0))
 	{
 		$row_limit = 2000;
@@ -1991,6 +2050,143 @@ class Order_query_model extends CI_Model
 	}
 	return $data;
   }
+
+	/**
+	 * Order Status SSP base query (current or delivered scope).
+	 *
+	 * @param string $scope current|delivered
+	 * @param array $filters
+	 * @param string $search DataTables search.value (maps to dt_q)
+	 */
+	protected function _order_status_ssp_base($scope, $filters, $search = '')
+	{
+		$scope = ($scope === 'delivered') ? 'delivered' : 'current';
+		$filters = $this->_normalize_order_status_filters($filters);
+		$search = trim((string) $search);
+		if ($search !== '')
+		{
+			// Match legacy lookup UX: search across full open pipeline (ignore stage/dates).
+			$filters['dt_q'] = $search;
+			$filters['stage'] = '';
+			$filters['return_from'] = '';
+			$filters['return_to'] = '';
+			$filters['order_from'] = '';
+			$filters['order_to'] = '';
+		}
+		$has_lookup = $this->_order_status_has_lookup($filters);
+
+		if ($scope === 'current')
+		{
+			$this->_from_latest_transfer_current();
+		}
+		else
+		{
+			$this->db->from('order_mst');
+			$this->db->join('transfer_mst', 'transfer_mst.order_id = order_mst.trnno');
+		}
+		$this->db->join('order_dtl', 'order_dtl.order_trnno = transfer_mst.order_id AND order_dtl.trnno = transfer_mst.sr');
+		$this->db->join('measurement', 'measurement.code = order_mst.naap_no');
+		$this->db->join('customer', 'customer.code = measurement.customer_code');
+		$this->db->join('employee', 'employee.empno = transfer_mst.empno', 'left');
+
+		if ($scope === 'delivered')
+		{
+			$deliver_from = isset($filters['return_from']) ? trim((string) $filters['return_from']) : '';
+			$deliver_to = isset($filters['return_to']) ? trim((string) $filters['return_to']) : '';
+			$apply = $filters;
+			$apply['return_from'] = '';
+			$apply['return_to'] = '';
+			$this->db->where('transfer_mst.status', 'DELIVER');
+			$this->db->where('transfer_mst.dept', 'STIT');
+			$this->db->where('(order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')', NULL, FALSE);
+			$this->_apply_order_status_detail_filters($apply);
+			if ($deliver_from !== '' || $deliver_to !== '')
+			{
+				$dmst_sql = 'EXISTS (SELECT 1 FROM dmst d WHERE d.order_id = order_mst.trnno';
+				if ($deliver_from !== '')
+				{
+					$dmst_sql .= ' AND d.EDATE >= '.$this->db->escape($deliver_from);
+				}
+				if ($deliver_to !== '')
+				{
+					$dmst_sql .= ' AND d.EDATE <= '.$this->db->escape($deliver_to);
+				}
+				$dmst_sql .= ')';
+				$this->db->where($dmst_sql, NULL, FALSE);
+			}
+		}
+		else
+		{
+			$this->_apply_order_status_detail_filters($filters);
+			$this->_apply_order_status_current_stage_rules($filters, $has_lookup);
+		}
+	}
+
+	function count_order_status_ssp($scope, $filters = array(), $search = '')
+	{
+		$this->_order_status_ssp_base($scope, $filters, $search);
+		$this->db->select('COUNT(*) AS cnt', FALSE);
+		$q = $this->db->get();
+		$row = ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+		return $row && isset($row->cnt) ? (int) $row->cnt : 0;
+	}
+
+	function get_order_status_ssp($scope, $filters = array(), $start = 0, $length = 25, $search = '', $order_by = '', $order_dir = 'ASC')
+	{
+		$start = max(0, (int) $start);
+		$length = (int) $length;
+		if ($length < 1)
+		{
+			$length = 25;
+		}
+		if ($length > 100)
+		{
+			$length = 100;
+		}
+		$order_dir = (strtoupper((string) $order_dir) === 'DESC') ? 'DESC' : 'ASC';
+		$allowed_order = array(
+			'order_mst.trnno',
+			'employee.name',
+			'order_mst.EDATE',
+			'order_mst.RDATE',
+			'customer.Phone',
+			'customer.name',
+			'customer.man_napno',
+			'order_dtl.order_remarks',
+			'transfer_mst.dept',
+			'transfer_mst.status',
+			'transfer_mst.EDATE',
+		);
+		$order_by = trim((string) $order_by);
+		if ($order_by === '' || ! in_array($order_by, $allowed_order, TRUE))
+		{
+			$order_by = 'order_mst.RDATE';
+			$order_dir = 'ASC';
+		}
+
+		$this->_select_order_status_fields();
+		$this->db->select('employee.name AS emp_name', FALSE);
+		$this->_order_status_ssp_base($scope, $filters, $search);
+		$this->db->order_by($order_by, $order_dir);
+		$this->db->order_by('order_mst.trnno', 'ASC');
+		$this->db->order_by('order_dtl.trnno', 'ASC');
+		$this->db->limit($length, $start);
+		$q = $this->db->get();
+		$data = array();
+		foreach ($this->_query_result_rows($q) as $row)
+		{
+			if ($scope !== 'delivered')
+			{
+				$st = isset($row->status) ? strtoupper(trim((string) $row->status)) : '';
+				if ($st === 'DELIVER')
+				{
+					continue;
+				}
+			}
+			$data[] = $row;
+		}
+		return $data;
+	}
   
   protected function _normalize_order_detail_filters($filters, $date_from = '', $date_to = '', $cust_search = '')
   {

@@ -741,6 +741,10 @@
 		if (!table) {
 			return Promise.resolve({ painted: false });
 		}
+		// SSP tables handle cache-first paint in initOrderListDataTable.
+		if (String(table.getAttribute('data-ssp') || '') === '1') {
+			return Promise.resolve({ painted: false, reason: 'ssp' });
+		}
 		var tbody = table.querySelector('tbody');
 		var trCount = tbody ? tbody.querySelectorAll('tr').length : 0;
 		var emptyish =
