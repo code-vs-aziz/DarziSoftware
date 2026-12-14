@@ -67,7 +67,7 @@ $this->load->helper('ui');
 			</form>
 			<?php } ?>
 			<div class="demo-html"></div>
-			<table id="example" class="display" style="width:100%" data-transfer-table="1"
+			<table id="example" class="display nowrap" style="width:100%" data-transfer-table="1"
 				data-ssp="1"
 				data-ssp-url="<?php echo esc_attr(isset($transfer_ssp_url) ? $transfer_ssp_url : ''); ?>"
 				data-dept="<?php echo esc_attr($DEPT); ?>"
@@ -75,7 +75,7 @@ $this->load->helper('ui');
 				data-list-from="<?php echo esc_attr(isset($transfer_list_from) ? $transfer_list_from : (string) $this->uri->segment(3)); ?>">
 			<thead>
 					<tr>
-						<?php if ($show_bulk_transfer) { ?><th><input type="checkbox" id="select-all-transfer" title="<?php echo esc_html(t('transfer_bulk_transfer_select_page')); ?>"></th><?php } ?>
+						<?php if ($show_bulk_transfer) { ?><th class="tt-col-check"><input type="checkbox" id="select-all-transfer" title="<?php echo esc_html(t('transfer_bulk_transfer_select_page')); ?>"></th><?php } ?>
 						<th>Order #</th>
 						<th>Employee</th>
 						<th>Entry Date</th>
@@ -114,7 +114,66 @@ $this->load->helper('ui');
 
     </div>
 
- 
+<style>
+/* Transfer pending lists (HO / CUT / HO2 / STIT): bold + larger all columns */
+.transfer-table-page table.dataTable#example thead th,
+.transfer-table-page #example thead th {
+	white-space: nowrap !important;
+	vertical-align: middle;
+	font-weight: 700 !important;
+}
+.transfer-table-page table.dataTable#example tbody td,
+.transfer-table-page #example tbody td,
+.transfer-table-page #example tbody td span,
+.transfer-table-page #example tbody td .urd,
+.transfer-table-page #example tbody td .tt-date,
+.transfer-table-page #example tbody td .tt-remarks {
+	font-weight: 700 !important;
+	font-size: 1.12rem !important;
+	vertical-align: middle;
+}
+.transfer-table-page #example thead th.tt-col-check,
+.transfer-table-page #example tbody td.tt-col-check,
+.transfer-table-page .dataTables_scrollHead th.tt-col-check,
+.transfer-table-page .dataTables_wrapper th.tt-col-check {
+	width: 2.75rem;
+	text-align: center;
+	vertical-align: middle;
+}
+/* scrollX clones thead outside #example — style both body + header checkboxes */
+.transfer-table-page #example input[type="checkbox"].bulk-transfer-cb,
+.transfer-table-page #example #select-all-transfer,
+.transfer-table-page .dataTables_scrollHead input[type="checkbox"],
+.transfer-table-page .dataTables_wrapper #select-all-transfer,
+.transfer-table-page input[type="checkbox"].bulk-transfer-cb {
+	width: 1.65rem !important;
+	height: 1.65rem !important;
+	min-width: 1.65rem !important;
+	min-height: 1.65rem !important;
+	margin: 0;
+	cursor: pointer;
+	accent-color: #0d6efd;
+	transform: scale(1.15);
+	transform-origin: center center;
+	-webkit-appearance: checkbox;
+	appearance: auto;
+}
+.transfer-table-page #example .tt-date {
+	white-space: nowrap !important;
+	display: inline-block;
+	min-width: 6.75rem;
+}
+.transfer-table-page #example .tt-remarks,
+.transfer-table-page #example td.tt-remarks-cell {
+	font-weight: 700 !important;
+	font-size: 1.15rem !important;
+	line-height: 1.45;
+}
+.transfer-table-page #example tbody td:nth-child(1),
+.transfer-table-page #example tbody td.tt-col-check {
+	white-space: nowrap !important;
+}
+</style>
 </body>
 
 </html>
