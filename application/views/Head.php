@@ -124,7 +124,7 @@ else
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
-	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=5"></script>
+	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=6"></script>
 	<script src="<?php echo base_url(); ?>js/config-predefined.js?v=3"></script>
 	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=15"></script>
 	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=3"></script>
@@ -146,7 +146,7 @@ else
 		'enabled' => TRUE,
 		'apiBase' => site_url('api/erp_sync'),
 		'healthUrl' => site_url('api/erp_sync/health'),
-		'swUrl' => base_url('sw.js?v=40'),
+		'swUrl' => base_url('sw.js?v=41'),
 		'swScope' => base_url(),
 		'homeUrl' => site_url('Welcome'),
 		'loginUrl' => site_url('Login'),

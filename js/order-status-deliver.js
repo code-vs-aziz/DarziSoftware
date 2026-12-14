@@ -36,6 +36,195 @@
 		}
 	}
 
+	function hideModal() {
+		if (window.AppModal && typeof window.AppModal.hide === 'function') {
+			window.AppModal.hide('#osDeliverModal');
+		} else if ($ && $.fn.modal) {
+			$('#osDeliverModal').modal('hide');
+		}
+	}
+
+	function toast(msg, kind) {
+		if (window.DarziOffline && window.DarziOffline.ui && typeof window.DarziOffline.ui.toast === 'function') {
+			window.DarziOffline.ui.toast(msg, kind || 'ok');
+			return;
+		}
+		if (window.AppToast && typeof window.AppToast.show === 'function') {
+			window.AppToast.show(msg);
+			return;
+		}
+		/* keep quiet — list update is the feedback */
+	}
+
+	function rememberDeliveredOrder(orderId) {
+		orderId = parseInt(orderId, 10) || 0;
+		if (!orderId) {
+			return;
+		}
+		var key = 'darzi_just_delivered_orders';
+		var list = [];
+		try {
+			list = JSON.parse(sessionStorage.getItem(key) || '[]');
+		} catch (e) {
+			list = [];
+		}
+		if (!Array.isArray(list)) {
+			list = [];
+		}
+		if (list.indexOf(orderId) === -1) {
+			list.push(orderId);
+		}
+		try {
+			sessionStorage.setItem(key, JSON.stringify(list));
+		} catch (e2) {
+			/* ignore */
+		}
+	}
+
+	/**
+	 * Drop delivered suit rows from Order Status / Ready tables without
+	 * destroying DataTables (avoids empty-flash while SSP reloads).
+	 */
+	function removeDeliveredRowsFromLists(orderId, displaySrs) {
+		orderId = String(parseInt(orderId, 10) || 0);
+		if (orderId === '0' || !$) {
+			return;
+		}
+		var wantDisp = {};
+		(displaySrs || []).forEach(function (n) {
+			var d = String(parseInt(n, 10) || 0);
+			if (d !== '0') {
+				wantDisp[orderId + '-' + d] = true;
+			}
+		});
+		var hasDisp = Object.keys(wantDisp).length > 0;
+
+		function stripTable($table) {
+			if (!$table.length || !$.fn.DataTable || !$.fn.DataTable.isDataTable($table[0])) {
+				return;
+			}
+			var dt = $table.DataTable();
+			var removeIdx = [];
+			dt.rows().every(function () {
+				var node = this.node();
+				if (!node || !node.cells || !node.cells.length) {
+					return;
+				}
+				var orderText = String(node.cells[0].textContent || '').replace(/\s+/g, '').trim();
+				if (!orderText) {
+					return;
+				}
+				var base = orderText.split('-')[0];
+				if (base !== orderId) {
+					return;
+				}
+				if (hasDisp) {
+					if (wantDisp[orderText]) {
+						removeIdx.push(this.index());
+					}
+					return;
+				}
+				// Fallback: drop ready rows for this order.
+				if ($(node).find('.btn-os-deliver').length || /ready/i.test(String(node.cells[node.cells.length - 2].textContent || ''))) {
+					removeIdx.push(this.index());
+				}
+			});
+			if (removeIdx.length) {
+				dt.rows(removeIdx).remove().draw(false);
+			}
+		}
+
+		stripTable($('table#example[data-order-list-table]'));
+		stripTable($('table#example.order-ready-table'));
+	}
+
+	function silentRefreshOrderStatus() {
+		var $table = $('table#example[data-order-list-table]');
+		if (!$table.length || !$.fn.DataTable || !$.fn.DataTable.isDataTable($table[0])) {
+			return;
+		}
+		try {
+			// Keep current rows painted; swap when new JSON arrives.
+			$table.DataTable().ajax.reload(null, false);
+		} catch (e) {
+			/* ignore */
+		}
+	}
+
+	function collectedDisplaySrs(form) {
+		var out = [];
+		if (!currentData || !currentData.suits) {
+			return out;
+		}
+		var bySr = {};
+		currentData.suits.forEach(function (s) {
+			bySr[String(s.line_sr)] = s;
+		});
+		var hiddens = form.querySelectorAll('.os-returndel-hidden');
+		hiddens.forEach(function (hid) {
+			if (String(hid.value || '').toLowerCase() !== 'yes') {
+				return;
+			}
+			var suit = bySr[String(hid.getAttribute('data-sr') || '')];
+			if (suit && suit.display_sr) {
+				out.push(suit.display_sr);
+			}
+		});
+		return out;
+	}
+
+	function submitDeliverAjax(form) {
+		var action = form.getAttribute('action') || '';
+		if (!action || action === '#') {
+			return Promise.reject(new Error(labels.load_fail || 'Missing deliver URL'));
+		}
+		var fd = new FormData(form);
+		fd.set('ajax', '1');
+		var submitBtn = document.getElementById('os-submit-deliver');
+		if (submitBtn) {
+			submitBtn.disabled = true;
+		}
+		return fetch(action, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: {
+				Accept: 'application/json',
+				'X-Requested-With': 'XMLHttpRequest'
+			},
+			body: fd
+		})
+			.then(function (r) {
+				return r.text().then(function (raw) {
+					var res;
+					try {
+						res = JSON.parse(raw);
+					} catch (err) {
+						throw new Error(labels.load_fail || 'Deliver failed');
+					}
+					if (!res || !res.success) {
+						throw new Error((res && res.message) || (labels.load_fail || 'Deliver failed'));
+					}
+					return res;
+				});
+			})
+			.then(function (res) {
+				var orderId = (res && res.order_id) || (currentData && currentData.order_id) || 0;
+				var disp = collectedDisplaySrs(form);
+				rememberDeliveredOrder(orderId);
+				removeDeliveredRowsFromLists(orderId, disp);
+				hideModal();
+				toast(res.message || (labels.deliver_title || 'Delivered'), 'ok');
+				// Background reconcile — does not blank the table first.
+				window.setTimeout(silentRefreshOrderStatus, 50);
+				return res;
+			})
+			.finally(function () {
+				if (submitBtn) {
+					submitBtn.disabled = false;
+				}
+			});
+	}
+
 	function setLoading(on) {
 		var load = document.getElementById('os-modal-loading');
 		var body = document.getElementById('os-modal-body');
@@ -313,8 +502,20 @@
 				var ok = window.confirm(labels.confirm || 'Deliver selected suits and save payment?');
 				if (!ok) {
 					e.preventDefault();
+					return;
 				}
-			});
+				// Stay on Order Status — no full reload / empty-table flash.
+				e.preventDefault();
+				e.stopPropagation();
+				submitDeliverAjax(e.target).catch(function (err) {
+					showError((err && err.message) || labels.load_fail || 'Deliver failed');
+					setLoading(false);
+					var body = document.getElementById('os-modal-body');
+					if (body) {
+						body.hidden = false;
+					}
+				});
+			}, true);
 		}
 	}
 

@@ -259,36 +259,39 @@ class Order extends MY_Controller {
 
 	private function _pdf_print_styles()
 	{
-		// Styles for order_print.php pdf_mode — match on-screen slip.
-		// mPDF often ignores CSS-only image sizing; keep attrs + max-* here.
+		// Match on-screen Order Print (A4 classic slip) for WhatsApp mobile view.
 		return '
-body, .pdf-body { margin: 0; padding: 0; color: #000; direction: ltr; font-family: lateef, xbriyaz, sans-serif; }
-.pdf-slip, .page-wrapper, .container-fluid, .col-md-14 { width: 100%; }
-.pdf-struct, .pdf-struct td, .pdf-struct th { font-family: lateef, xbriyaz, sans-serif; }
-.pdf-brand-badge { background: #0f172a; color: #fff; font-weight: bold; font-size: 10pt; padding: 4px 8px; }
-.print-slip-panel__head { font-weight: bold; font-size: 12pt; text-align: right; direction: rtl; margin: 2px 0 4px; }
-.print-suit-card, .print-suit-card--classic { border: none; margin: 0 0 2px; padding: 1px 0; page-break-inside: auto; }
-.print-suit-classic__detail { direction: rtl; text-align: right; font-size: 11pt; font-weight: bold; line-height: 1.55; padding: 1px 0 2px; }
-.print-suit-classic__rule { border-bottom: 1px dotted #000; height: 0; margin: 1px 0; }
-.print-suit-classic__meta { width: 100%; margin-top: 2px; }
-.print-suit-classic__price { font-weight: bold; font-size: 10pt; }
-.print-suit-classic__pockets { direction: rtl; text-align: right; font-size: 10pt; font-weight: bold; }
-.print-suit-classic__sep { display: block; width: 100%; border-bottom: 2.5px solid #000; margin: 4px 0 3px; height: 0; }
+body, .pdf-body { margin: 0; padding: 0; color: #000; direction: ltr; font-family: xbriyaz, lateef, sans-serif; font-size: 11pt; }
+.pdf-slip, .page-wrapper, .container-fluid, .col-md-14 { width: 100%; max-width: 100%; }
+.pdf-struct, .pdf-struct td, .pdf-struct th { font-family: xbriyaz, lateef, sans-serif; }
+.pdf-brand-badge { background: #0f172a; color: #fff; font-weight: bold; font-size: 9pt; padding: 6px 10px; border-radius: 5px; line-height: 1.35; }
+.print-slip-panel { border: 1.5px solid #475569; padding: 5px 7px; margin-bottom: 6px; }
+.print-slip-panel__head { font-weight: bold; font-size: 13pt; text-align: center; direction: rtl; margin: 0 0 5px; padding: 4px; background: #e2e8f0; border-bottom: 1.5px solid #475569; }
+.print-slip-meas__heading { font-size: 11pt; font-weight: bold; text-align: center; direction: rtl; margin: 4px 0 3px; border-bottom: 1px solid #64748b; padding-bottom: 2px; }
+.print-suit-card, .print-suit-card--classic { border: none; margin: 0 0 3px; padding: 2px 0; page-break-inside: avoid; }
+.print-suit-classic__detail { direction: rtl; text-align: right; font-size: 11pt; font-weight: bold; line-height: 1.65; padding: 2px 0 3px; }
+.print-suit-classic__note-brack { font-weight: 900; font-size: 1.35em; color: #000; }
+.print-suit-classic__rule { border-bottom: 1px dotted #111; height: 0; margin: 1px 0; }
+.print-suit-classic__meta { width: 100%; margin-top: 3px; }
+.print-suit-classic__price { font-weight: bold; font-size: 11pt; }
+.print-suit-classic__pockets { direction: rtl; text-align: right; font-size: 10.5pt; font-weight: bold; line-height: 1.55; }
+.print-suit-classic__sep { display: block; width: 100%; border-bottom: 2.5px solid #000; margin: 5px 0 4px; height: 0; }
 .print-suit-classic__fabric { display: inline-block; vertical-align: middle; }
-.print-suit-classic__fabric img { width: 30px !important; height: 22px !important; max-width: 30px !important; max-height: 22px !important; border: 1px solid #777; }
-img { max-width: 48px; }
-.pdf-logo img, .print-slip-brand__logo { max-width: 160px !important; height: auto !important; }
-.pdf-info-table img { width: 48px !important; height: 48px !important; max-width: 48px !important; max-height: 48px !important; }
+.print-suit-classic__fabric img { width: 34px !important; height: 24px !important; max-width: 34px !important; max-height: 24px !important; border: 1px solid #777; }
+img { max-width: 96px; }
+.pdf-header img { max-width: 170px !important; height: auto !important; }
+.pdf-info-table img { width: 64px !important; height: 64px !important; max-width: 64px !important; max-height: 64px !important; }
 .print-suit-no, .print-suit-card__color, .print-suit-card__suit-end { font-weight: bold; }
-.pdf-body-grid { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 2px; }
-.pdf-col-meas { width: 36%; vertical-align: top; padding-right: 4px; }
-.pdf-col-suits { width: 64%; vertical-align: top; padding-left: 3px; }
-.pdf-meas-cell { font-size: 10pt !important; padding: 3px 6px !important; }
-.pdf-meas-num { font-size: 11pt !important; }
-.pdf-footer-holiday { font-size: 12pt; font-weight: bold; background: #cbd5e1; padding: 4px; text-align: center; }
-.pdf-footer-terms { font-size: 9pt; font-weight: bold; text-align: right; direction: rtl; }
-.pdf-meas-note-full { direction: rtl; text-align: right; font-size: 10pt; font-weight: bold; border-bottom: 1.5px solid #000; padding: 4px; margin: 4px 0; }
-.urd, .ur { font-family: lateef, xbriyaz, sans-serif; font-weight: bold; }
+.pdf-body-grid { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 4px; }
+.pdf-col-meas { width: 38%; vertical-align: top; padding-right: 5px; }
+.pdf-col-suits { width: 62%; vertical-align: top; padding-left: 4px; }
+.pdf-meas-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.pdf-meas-cell { font-size: 10.5pt !important; padding: 4px 7px !important; border-bottom: 1px solid #1e293b; direction: rtl; text-align: right; font-weight: bold; }
+.pdf-meas-num { font-size: 11.5pt !important; font-weight: bold; direction: ltr; }
+.pdf-footer-holiday { font-size: 13pt; font-weight: bold; background: #cbd5e1; padding: 6px; text-align: center; }
+.pdf-footer-terms { font-size: 9.5pt; font-weight: bold; text-align: right; direction: rtl; }
+.pdf-meas-note-full { direction: rtl; text-align: right; font-size: 11pt; font-weight: bold; border-bottom: 1.5px solid #000; padding: 5px 4px; margin: 6px 0 4px; }
+.urd, .ur { font-family: xbriyaz, lateef, sans-serif; font-weight: bold; direction: rtl; text-align: right; }
 ';
 	}
 
@@ -341,20 +344,19 @@ img { max-width: 48px; }
 			'useKashida' => 75,
 		);
 
-		// Classic receipt density (left nap + right suits) — keep default size modest;
-		// .order-pdf CSS sets explicit 10–12pt on tables for WhatsApp readability.
+		// Same page geometry as on-screen Order Print "A4 Size" (210×297mm).
 		$mpdf = new \Mpdf\Mpdf(array(
 			'mode' => 'utf-8',
-			'format' => 'Letter',
-			'margin_left' => 8,
-			'margin_right' => 8,
-			'margin_top' => 6,
-			'margin_bottom' => 6,
+			'format' => 'A4',
+			'margin_left' => 10,
+			'margin_right' => 10,
+			'margin_top' => 8,
+			'margin_bottom' => 8,
 			'tempDir' => $tempDir,
 			'fontDir' => $fontDirs,
 			'fontdata' => $fontData,
 			'default_font' => 'xbriyaz',
-			'default_font_size' => 10,
+			'default_font_size' => 11,
 			'autoScriptToLang' => FALSE,
 			'autoLangToFont' => FALSE,
 			'img_dpi' => 96,
@@ -388,6 +390,139 @@ img { max-width: 48px; }
 		$html .= '</body></html>';
 
 		return $html;
+	}
+
+	/**
+	 * Classic Order Print HTML (exact same markup/CSS as on-screen A4 slip).
+	 */
+	private function _generate_order_capture_html($trnno)
+	{
+		$slips = $this->_order_print_slips_data($trnno);
+		if (empty($slips))
+		{
+			return '';
+		}
+		$data = $slips[0];
+		$data['pdf_mode'] = FALSE;
+		$data['capture_mode'] = TRUE;
+		$data['capture_asset_base'] = 'http://127.0.0.1/';
+		ob_start();
+		$html = $this->load->view('order_print', $data, TRUE);
+		$leaked = ob_get_clean();
+		if ($leaked !== '')
+		{
+			log_message('error', 'order capture html leak: '.$leaked);
+		}
+		return (string) $html;
+	}
+
+	private function _chromium_bin()
+	{
+		$candidates = array('/snap/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/chromium');
+		foreach ($candidates as $bin)
+		{
+			if ($bin !== '' && (is_executable($bin) || is_link($bin)))
+			{
+				return $bin;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Map Urdu letters that Chromium PDF often renders as □ to lookalike letters.
+	 */
+	private function _chromium_pdf_safe_urdu($html)
+	{
+		$html = (string) $html;
+		if ($html === '')
+		{
+			return $html;
+		}
+		// Chromium PDF often draws □ for these even when text extract works.
+		$replace = array(
+			json_decode('"\u06D2"') => json_decode('"\u06CC"'), // ے → ی (نیچے)
+			json_decode('"\u06C1"') => json_decode('"\u0647"'), // ہ → ه (پانچہ/کہنی/ہیپ)
+			json_decode('"\u06C2"') => json_decode('"\u0647"'),
+			json_decode('"\u06C0"') => json_decode('"\u0647"'),
+			json_decode('"\u06BE"') => json_decode('"\u0647"'), // ھ → ه (چھاتی/گھیر)
+		);
+		return strtr($html, $replace);
+	}
+
+	/**
+	 * Print classic Order Print page via Chromium → pixel-matched A4 PDF for WhatsApp.
+	 * Uses /usr/local/bin/darzi-chrome-pdf (sudo) because snap Chromium cannot run as www-data.
+	 */
+	private function _generate_order_pdf_chromium($trnno, $filepath)
+	{
+		$wrapper = '/usr/local/bin/darzi-chrome-pdf';
+		$chrome = $this->_chromium_bin();
+		if ( ! is_executable($wrapper) && $chrome === '')
+		{
+			return FALSE;
+		}
+		$html = $this->_generate_order_capture_html($trnno);
+		if ($html === '')
+		{
+			return FALSE;
+		}
+		// Chromium PDF font subset often draws □ for Urdu ے/ہ/ھ even when cmap exists.
+		$html = $this->_chromium_pdf_safe_urdu($html);
+
+		$pub_dir = FCPATH.'uploads/orders/chrome_pdf';
+		if ( ! is_dir($pub_dir) && ! @mkdir($pub_dir, 0755, TRUE))
+		{
+			return FALSE;
+		}
+		$html_name = 'order_'.(int) $trnno.'.html';
+		$html_path = rtrim($pub_dir, '/').'/'.$html_name;
+		if (@file_put_contents($html_path, $html) === FALSE)
+		{
+			return FALSE;
+		}
+		@chmod($html_path, 0644);
+
+		$url = 'http://127.0.0.1/uploads/orders/chrome_pdf/'.$html_name;
+		$out = array();
+		$code = 0;
+		if (is_executable($wrapper))
+		{
+			$cmd = 'sudo -n '.escapeshellarg($wrapper).' '.escapeshellarg($url).' '.escapeshellarg($filepath).' 2>&1';
+			@exec($cmd, $out, $code);
+		}
+		else
+		{
+			// CLI/root path — call Chromium directly.
+			$tmp_dir = '/root/chrome_pdf';
+			if ( ! is_dir($tmp_dir))
+			{
+				@mkdir($tmp_dir, 0755, TRUE);
+			}
+			$tmp_pdf = $tmp_dir.'/order_'.(int) $trnno.'.pdf';
+			@unlink($tmp_pdf);
+			$cmd = escapeshellcmd($chrome)
+				.' --headless --disable-gpu --no-sandbox --allow-insecure-localhost'
+				.' --virtual-time-budget=20000'
+				.' --font-render-hinting=none'
+				.' --no-pdf-header-footer'
+				.' --print-to-pdf='.escapeshellarg($tmp_pdf)
+				.' '.escapeshellarg($url)
+				.' 2>&1';
+			@exec($cmd, $out, $code);
+			if (is_file($tmp_pdf) && filesize($tmp_pdf) > 64)
+			{
+				@copy($tmp_pdf, $filepath);
+				@unlink($tmp_pdf);
+			}
+		}
+		if ( ! is_file($filepath) || filesize($filepath) < 64)
+		{
+			log_message('error', 'chromium pdf failed code='.$code.' out='.substr(implode("\n", $out), 0, 500));
+			return FALSE;
+		}
+		@chmod($filepath, 0644);
+		return TRUE;
 	}
 
 	private function _get_order_customer_phone($trnno)
@@ -492,20 +627,7 @@ img { max-width: 48px; }
 		try
 		{
 			@ini_set('memory_limit', '256M');
-			@set_time_limit(60);
-			$this->_load_composer_autoload();
-			ob_start();
-			$html = $this->_generate_order_pdf_html($trnno);
-			$leaked = ob_get_clean();
-			if ($leaked !== '')
-			{
-				log_message('error', 'order_whatsapp_pdf view leak: '.$leaked);
-			}
-			if ($html === '')
-			{
-				echo json_encode(array('success' => FALSE, 'message' => 'Order not found.'));
-				return;
-			}
+			@set_time_limit(90);
 
 			$dir = FCPATH.'uploads/orders/';
 			if ( ! is_dir($dir) && ! @mkdir($dir, 0755, TRUE))
@@ -523,28 +645,68 @@ img { max-width: 48px; }
 			$filepath = $dir.$filename;
 			// Keep a stable alias for download by order number.
 			$alias = $dir.'order_'.$trnno.'.pdf';
-			$tempDir = $this->_resolve_mpdf_temp_dir();
-			if ($tempDir === '')
+			$reused = FALSE;
+			// Layout v9 = safe Urdu letter map (ے/ہ → ی/ه) to kill Chromium □ boxes.
+			$pdf_layout_ver = 19;
+			$ver_marker = $dir.'.pdf_layout_v'.$pdf_layout_ver;
+			$layout_ok = is_file($ver_marker);
+			// Reuse a fresh PDF (2 min) only when current layout version is active.
+			if (
+				$layout_ok
+				&& is_file($alias)
+				&& filesize($alias) > 64
+				&& (time() - (int) filemtime($alias)) < 120
+			)
 			{
-				echo json_encode(array(
-					'success' => FALSE,
-					'message' => 'PDF temp folder not writable. Server pe uploads/orders permissions fix karein.',
-				));
-				return;
+				$filepath = $alias;
+				$filename = 'order_'.$trnno.'.pdf';
+				$reused = TRUE;
+			}
+			else
+			{
+				@file_put_contents($ver_marker, (string) $pdf_layout_ver);
+				$made = $this->_generate_order_pdf_chromium($trnno, $filepath);
+				if ( ! $made)
+				{
+					// Fallback: mPDF table layout (older path).
+					$this->_load_composer_autoload();
+					ob_start();
+					$html = $this->_generate_order_pdf_html($trnno);
+					$leaked = ob_get_clean();
+					if ($leaked !== '')
+					{
+						log_message('error', 'order_whatsapp_pdf view leak: '.$leaked);
+					}
+					if ($html === '')
+					{
+						echo json_encode(array('success' => FALSE, 'message' => 'Order not found.'));
+						return;
+					}
+
+					$tempDir = $this->_resolve_mpdf_temp_dir();
+					if ($tempDir === '')
+					{
+						echo json_encode(array(
+							'success' => FALSE,
+							'message' => 'PDF temp folder not writable. Server pe uploads/orders permissions fix karein.',
+						));
+						return;
+					}
+
+					$mpdf = $this->_create_order_mpdf($tempDir);
+					$mpdf->showImageErrors = FALSE;
+					$mpdf->WriteHTML($html);
+					$mpdf->Output($filepath, \Mpdf\Output\Destination::FILE);
+				}
+				if ( ! is_file($filepath) || filesize($filepath) < 64)
+				{
+					echo json_encode(array('success' => FALSE, 'message' => 'PDF file was not written. Check disk space/permissions.'));
+					return;
+				}
+				@copy($filepath, $alias);
 			}
 
-			$mpdf = $this->_create_order_mpdf($tempDir);
-			$mpdf->showImageErrors = FALSE;
-			$mpdf->WriteHTML($html);
-			$mpdf->Output($filepath, \Mpdf\Output\Destination::FILE);
-			if ( ! is_file($filepath) || filesize($filepath) < 64)
-			{
-				echo json_encode(array('success' => FALSE, 'message' => 'PDF file was not written. Check disk space/permissions.'));
-				return;
-			}
-			@copy($filepath, $alias);
-
-			// Queue then send immediately (cron was never draining because CRON_HTTP_SECRET was unset).
+			// Queue is the delivery record (retry/cron). Send happens right after response.
 			$queued = $this->notification_service->queue_document($phone, $caption, $filepath, array(
 				'event_type' => 'order_pdf_document',
 				'order_id' => $trnno,
@@ -566,60 +728,86 @@ img { max-width: 48px; }
 			}
 
 			$queue_id = isset($queued['queue_id']) ? (int) $queued['queue_id'] : 0;
-			$sent = FALSE;
-			$send_error = '';
 
-			// Only attempt a short flush when bridge is clearly ready.
-			// Never wait on heal/restart — that freezes single-threaded PHP.
+			// Instant circuit check only — never block UI on /status or WA send.
 			$this->load->library('whatsapp_bridge');
-			$bridge_ok = FALSE;
-			if ($queue_id > 0 && ! $this->whatsapp_bridge->is_circuit_open())
-			{
-				$st = $this->whatsapp_bridge->status();
-				$bridge_ok = ! empty($st['ok']) && ! empty($st['ready']);
-			}
-			if ($queue_id > 0 && $bridge_ok)
-			{
-				$flush = $this->notification_service->dispatch_queued_id($queue_id);
-				$sent = ! empty($flush['ok']);
-				$send_error = isset($flush['error']) ? (string) $flush['error'] : '';
-			}
+			$circuit_open = $this->whatsapp_bridge->is_circuit_open();
+			$bridge_enabled = $this->whatsapp_bridge->is_enabled();
+			$can_try_send = $bridge_enabled && ! $circuit_open && $queue_id > 0;
 
-			// Background drain (CLI) — does not block this request.
-			$this->_kick_notification_cron();
-
-			if ($sent)
+			if ($can_try_send)
 			{
-				echo json_encode(array(
-					'success' => TRUE,
-					'sent' => TRUE,
-					'queued' => FALSE,
-					'queue_id' => $queue_id,
-					'phone' => $phone,
-					'download_url' => site_url('Order/order_pdf_download/'.$trnno),
-					'filename' => $filename,
-					'message' => 'Order PDF WhatsApp par bhej diya.',
-					'caption' => $caption,
-				));
-				return;
+				$fail_msg = $reused
+					? 'PDF ready — WhatsApp pe bhej rahe hain.'
+					: 'PDF ban gaya — WhatsApp pe bhej rahe hain.';
+				$bridge_detail = '';
+			}
+			elseif ($circuit_open || ! $bridge_enabled)
+			{
+				$fail_msg = 'PDF queue mein hai. WhatsApp bridge band/recovering — Start bridge / Restart, phir Process pending queue.';
+				$bridge_detail = $circuit_open ? 'circuit_open' : 'bridge_disabled';
+			}
+			else
+			{
+				$fail_msg = 'PDF queue mein hai — bridge ready hone par auto-send hoga.';
+				$bridge_detail = 'bridge_not_ready';
 			}
 
 			echo json_encode(array(
 				'success' => TRUE,
 				'sent' => FALSE,
 				'queued' => TRUE,
+				'sending_background' => $can_try_send,
+				'pdf_reused' => $reused,
 				'queue_id' => $queue_id,
 				'phone' => $phone,
 				'download_url' => site_url('Order/order_pdf_download/'.$trnno),
 				'filename' => $filename,
-				'message' => ($send_error !== '')
-					? ('PDF queue ho gaya, abhi send fail: '.$send_error)
-					: ($bridge_ok
-						? 'Order PDF queued for WhatsApp.'
-						: 'PDF queue ho gaya — bridge ready hone par auto-send hoga.'),
-				'detail' => $send_error,
+				'message' => $fail_msg,
+				'detail' => $bridge_detail,
 				'caption' => $caption,
 			));
+
+			// Browser gets response first; WhatsApp send continues in background.
+			if (function_exists('session_write_close'))
+			{
+				@session_write_close();
+			}
+			$finished = FALSE;
+			if (function_exists('fastcgi_finish_request'))
+			{
+				$finished = (bool) @fastcgi_finish_request();
+			}
+			if ( ! $finished)
+			{
+				if (function_exists('ob_flush'))
+				{
+					@ob_flush();
+				}
+				@flush();
+			}
+
+			ignore_user_abort(TRUE);
+			@set_time_limit(120);
+
+			// Prefer in-process send after flush (fastest). Else CLI worker for this queue id.
+			if ($finished && $can_try_send)
+			{
+				$st = $this->whatsapp_bridge->status();
+				if ( ! empty($st['ok']) && ! empty($st['ready']))
+				{
+					$this->notification_service->dispatch_queued_id($queue_id);
+				}
+				else
+				{
+					$this->_kick_queue_dispatch($queue_id);
+				}
+			}
+			else
+			{
+				$this->_kick_queue_dispatch($queue_id);
+			}
+			$this->_kick_notification_cron();
 		}
 		catch (Throwable $e)
 		{
@@ -652,6 +840,39 @@ img { max-width: 48px; }
 				'detail' => $detail,
 			));
 		}
+	}
+
+	/**
+	 * Background-send one queue row (this order PDF) without blocking the browser.
+	 */
+	private function _kick_queue_dispatch($queue_id)
+	{
+		$queue_id = (int) $queue_id;
+		if ($queue_id < 1)
+		{
+			return;
+		}
+
+		$secret = function_exists('dz_env') ? trim((string) dz_env('CRON_HTTP_SECRET', '')) : '';
+		if ($secret !== '')
+		{
+			$url = site_url('cron/dispatch_one/'.$queue_id).'?secret='.rawurlencode($secret);
+			$ch = curl_init($url);
+			if ($ch !== FALSE)
+			{
+				curl_setopt($ch, CURLOPT_RETURNTRANSFER, TRUE);
+				curl_setopt($ch, CURLOPT_TIMEOUT, 1);
+				curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 1);
+				@curl_exec($ch);
+				@curl_close($ch);
+			}
+		}
+
+		$php = defined('PHP_BINARY') && PHP_BINARY !== '' ? PHP_BINARY : 'php';
+		$cmd = 'cd '.escapeshellarg(FCPATH)
+			.' && '.escapeshellarg($php).' index.php cron dispatch_one '.$queue_id
+			.' > /dev/null 2>&1 &';
+		@shell_exec($cmd);
 	}
 
 	/**
@@ -701,15 +922,6 @@ img { max-width: 48px; }
 		}
 		try
 		{
-			$this->_load_composer_autoload();
-			ob_start();
-			$html = $this->_generate_order_pdf_html($trnno);
-			ob_end_clean();
-			if ($html === '')
-			{
-				echo "Order not found: {$trnno}\n";
-				return;
-			}
 			$dir = FCPATH.'uploads/orders/';
 			if ( ! is_dir($dir))
 			{
@@ -719,16 +931,35 @@ img { max-width: 48px; }
 			$filename = $this->_order_whatsapp_pdf_filename($trnno, $customer_name);
 			$filepath = $dir.$filename;
 			$alias = $dir.'order_'.$trnno.'.pdf';
-			$tempDir = $this->_resolve_mpdf_temp_dir();
-			if ($tempDir === '')
+			$made = $this->_generate_order_pdf_chromium($trnno, $filepath);
+			if ( ! $made)
 			{
-				echo "ERROR: no writable mPDF temp dir\n";
-				return;
+				$this->_load_composer_autoload();
+				ob_start();
+				$html = $this->_generate_order_pdf_html($trnno);
+				ob_end_clean();
+				if ($html === '')
+				{
+					echo "Order not found: {$trnno}\n";
+					return;
+				}
+				$tempDir = $this->_resolve_mpdf_temp_dir();
+				if ($tempDir === '')
+				{
+					echo "ERROR: no writable mPDF temp dir\n";
+					return;
+				}
+				$mpdf = $this->_create_order_mpdf($tempDir);
+				$mpdf->WriteHTML($html);
+				$mpdf->Output($filepath, \Mpdf\Output\Destination::FILE);
+				echo "Engine: mPDF fallback\n";
 			}
-			$mpdf = $this->_create_order_mpdf($tempDir);
-			$mpdf->WriteHTML($html);
-			$mpdf->Output($filepath, \Mpdf\Output\Destination::FILE);
+			else
+			{
+				echo "Engine: Chromium (classic Order Print)\n";
+			}
 			@copy($filepath, $alias);
+			@file_put_contents($dir.'.pdf_layout_v9', '9');
 			echo "Wrote {$filepath}\n";
 			echo "Alias {$alias}\n";
 		}
@@ -1671,6 +1902,7 @@ img { max-width: 48px; }
 		{
 			$order_id = (int) $this->uri->segment(3);
 		}
+		$this->load->helper('measurement_triple');
 		$data['history'] = $this->order_query->get_order_lifecycle_history($order_id);
 		header('Content-Type: text/html; charset=UTF-8');
 		$this->load->view('partials/order_lifecycle_history', $data);
@@ -2279,6 +2511,32 @@ if ($delivered_any)
 	$this->load->helper('flash');
 	app_set_success_flash(t('order_delivered_success'));
 }
+
+		$wants_json = (
+			strtolower((string) $this->input->get_request_header('X-Requested-With', TRUE)) === 'xmlhttprequest'
+			|| strtolower((string) $this->input->post('ajax', TRUE)) === '1'
+			|| strpos((string) $this->input->get_request_header('Accept', TRUE), 'application/json') !== FALSE
+		);
+		if ($wants_json)
+		{
+			while (ob_get_level() > 0)
+			{
+				@ob_end_clean();
+			}
+			header('Content-Type: application/json; charset=UTF-8');
+			header('Cache-Control: no-store, no-cache, must-revalidate');
+			$order_id_out = (int) $this->uri->segment(3);
+			$ok = ! empty($delivered_any);
+			echo json_encode(array(
+				'success' => $ok,
+				'order_id' => $order_id_out,
+				'delivered' => $ok,
+				'message' => $ok
+					? (function_exists('t') ? t('order_delivered_success') : 'Delivered')
+					: (function_exists('t') ? t('order_status_no_ready') : 'Nothing delivered'),
+			), JSON_UNESCAPED_UNICODE);
+			return;
+		}
 
 		$redirect_to = trim((string) $this->input->post('redirect_to', TRUE));
 		if ($redirect_to !== '' && strpos($redirect_to, '://') === FALSE && strpos($redirect_to, '//') !== 0)

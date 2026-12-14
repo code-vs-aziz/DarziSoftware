@@ -3341,10 +3341,12 @@ class Order_query_model extends CI_Model
 	$lq = $this->db->get();
 	$suits = array();
 	$ready_count = 0;
+	$display_sr = 0;
 	if ($lq !== FALSE && $lq->num_rows() > 0)
 	{
 		foreach ($lq->result() as $row)
 		{
+			$display_sr++;
 			$line_sr = (int) $row->line_sr;
 			$trow = isset($latest_transfer[$line_sr]) ? $latest_transfer[$line_sr] : NULL;
 			$dept = $trow ? strtoupper(trim((string) $trow->dept)) : '';
@@ -3387,6 +3389,7 @@ class Order_query_model extends CI_Model
 
 			$suits[] = array(
 				'line_sr' => $line_sr,
+				'display_sr' => $display_sr,
 				'type' => (string) $row->type,
 				'suit_name' => (string) $row->suit_name,
 				'remarks' => (string) $row->order_remarks,
