@@ -568,12 +568,18 @@
 		}
 	}
 
-	function initPlugins() {
+	function initPlugins(opts) {
 		var $ = getJq();
+		opts = opts || {};
 		if (typeof window.appRefreshCsrfForms === 'function') {
 			window.appRefreshCsrfForms();
 		}
-		scheduleDataTableInit();
+		// DataTables: app-datatables-init.js listens for DOM ready + app:ajax-loaded.
+		// Skip here when ajax nav is about to fire app:ajax-loaded, or Order Status
+		// (and other #example tables) init twice and Order # cells/rows double up.
+		if (!opts.skipDataTables) {
+			scheduleDataTableInit();
+		}
 		if ($.fn.select2) {
 			$('select.select2, select.js-select2').each(function () {
 				if (!$(this).data('select2')) {
@@ -681,7 +687,7 @@
 		clearLegacyLoaders();
 		window.scrollTo(0, 0);
 		if (currentSelector === contentSelector) {
-			initPlugins();
+			initPlugins({ skipDataTables: true });
 			getJq()(document).trigger('app:ajax-loaded', [url.href]);
 		} else {
 			getJq()(document).trigger('app:ajax-loaded', [url.href]);
@@ -990,7 +996,9 @@
 		ajaxHistoryDepth = 0;
 		clearLegacyLoaders();
 		syncMobileChrome(document, window.location);
-		initPlugins();
+		// Skip DataTables here — app-datatables-init.js already runs on DOM ready.
+		// Calling both caused Order Status to init twice (duplicate Order # until hard refresh).
+		initPlugins({ skipDataTables: true });
 	}
 
 	document.addEventListener('click', function (event) {

@@ -320,14 +320,15 @@
 		var trs = table.querySelectorAll('tbody tr');
 		for (var i = 0; i < trs.length; i++) {
 			var cells = trs[i].querySelectorAll('td');
-			if (cells.length < 10) {
+			// Columns: Order #, Emp, Entry, Return, Phone, Customer, Naap, Remarks, Status, Actions
+			if (cells.length < 9) {
 				continue;
 			}
 			var text = String(cells[0].textContent || '').trim();
 			if (!text || /no offline|no matching|no data/i.test(text)) {
 				continue;
 			}
-			var scrapedStatus = String(cells[9].textContent || '').trim();
+			var scrapedStatus = String(cells[8].textContent || '').trim();
 			var mapped = liveStatusLabel({ status_label: scrapedStatus, stage: scrapedStatus });
 			// Never cache Delivered rows under Current scope.
 			if (scope === 'current' && String(mapped).toUpperCase() === 'DELIVERED') {
@@ -335,15 +336,16 @@
 			}
 			rows.push({
 				order_no: parseInt(String(text).split('-')[0], 10) || 0,
+				// Keep full display (34037-1), not bare order # — offline paint needs the suit suffix.
 				order_display: text,
 				emp_name: String(cells[1].textContent || '').trim(),
 				entry_date: String(cells[2].textContent || '').trim(),
-				order_date: String(cells[3].textContent || '').trim(),
-				return_date: String(cells[4].textContent || '').trim(),
-				phone: String(cells[5].textContent || '').trim(),
-				customer: String(cells[6].textContent || '').trim(),
-				naap_no: String(cells[7].textContent || '').trim(),
-				remarks: String(cells[8].textContent || '').trim(),
+				order_date: '',
+				return_date: String(cells[3].textContent || '').trim(),
+				phone: String(cells[4].textContent || '').trim(),
+				customer: String(cells[5].textContent || '').trim(),
+				naap_no: String(cells[6].textContent || '').trim(),
+				remarks: String(cells[7].textContent || '').trim(),
 				status_label: mapped,
 				stage: scrapedStatus,
 				xfer_status: mapped === 'Delivered' ? 'DELIVER' : ''
