@@ -102,7 +102,7 @@ $this->load->helper('ui');
 									<section>
  
 			<div class="demo-html"></div>
-			<table id="example" class="display" style="width:100%"
+			<table id="example" class="display nowrap" style="width:100%"
 				data-order-list-table="1"
 				data-ssp="1"
 				data-ssp-url="<?php echo esc_attr($os_ssp_url); ?>"
@@ -114,7 +114,6 @@ $this->load->helper('ui');
 						 
 						<th>Employee</th>
 						<th>Entry Date</th>
-						<th><?php echo t('order_order_date'); ?></th>
 						<th><?php echo t('order_return_date'); ?></th>
 						<th>Phone</th>
 						<th>Customer</th>
@@ -247,8 +246,52 @@ $this->load->helper('ui');
 	</div>
 </div>
 
+<?php $this->load->view('partials/order_lifecycle_modal'); ?>
+
 <style>
-.os-actions-cell { white-space: nowrap; min-width: 150px; }
+.os-actions-cell { white-space: nowrap; min-width: 260px; }
+.os-actions-cell .btn,
+.os-actions-cell a.btn { margin: 1px 2px; }
+/* Keep headers + date/id cells on one line (like Return Date) */
+#example thead th {
+	white-space: nowrap !important;
+	vertical-align: middle;
+}
+#example tbody td:nth-child(1),
+#example tbody td:nth-child(3),
+#example tbody td:nth-child(4),
+#example tbody td:nth-child(5),
+#example tbody td:nth-child(7),
+#example tbody td:nth-child(9) {
+	white-space: nowrap !important;
+}
+#example tbody td:nth-child(3),
+#example tbody td:nth-child(4) {
+	min-width: 6.75rem;
+}
+/* Main data columns — bold + larger (Order # … Customer, Naap, Remarks) */
+#example tbody td:nth-child(1),
+#example tbody td:nth-child(2),
+#example tbody td:nth-child(3),
+#example tbody td:nth-child(4),
+#example tbody td:nth-child(5),
+#example tbody td:nth-child(6),
+#example tbody td:nth-child(7),
+#example .os-strong {
+	font-weight: 700 !important;
+	font-size: 1.05rem !important;
+}
+#example tbody td:nth-child(8),
+#example .os-remarks {
+	font-weight: 700 !important;
+	font-size: 1.08rem !important;
+	line-height: 1.45;
+}
+/* Hide DataTables "Processing..." on Order Status live search */
+#example_processing,
+.dataTables_wrapper .dataTables_processing {
+	display: none !important;
+}
 .os-summary-grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

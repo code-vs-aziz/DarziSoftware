@@ -4,7 +4,7 @@
  * 3) Mutating GETs: network-only — never Welcome / stale page substitute.
  */
 /* eslint-disable no-restricted-globals */
-var CACHE_VERSION = 'darzi-erp-safe-v39';
+var CACHE_VERSION = 'darzi-erp-safe-v40';
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var PAGE_CACHE = CACHE_VERSION + '-pages';
 var OFFLINE_APP = '/offline-app.html';

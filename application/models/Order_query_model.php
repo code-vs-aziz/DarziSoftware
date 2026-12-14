@@ -619,6 +619,48 @@ class Order_query_model extends CI_Model
     return (bool) $cache[$key];
   }
 
+  /**
+   * True for placeholder zeros that must never win over a real live nap value.
+   */
+  protected function _measurement_is_sentinel_zero($value)
+  {
+    $v = strtolower(trim((string) $value));
+    return ($v === '' || $v === '0' || $v === '00' || $v === '0.0' || $v === '0.00');
+  }
+
+  /**
+   * Cutting / transfer print: always use live measurement (all garments).
+   * Never prefer frozen snap — snap can hold stale 00 / empty placeholders.
+   */
+  function _measurement_live_select_sql()
+  {
+    $parts = array();
+    foreach ($this->measurement_snap_field_names() as $col)
+    {
+      if ( ! $this->_measurement_table_has_column('measurement', $col))
+      {
+        continue;
+      }
+      $parts[] = 'measurement.`'.$col.'` AS `'.$col.'`';
+    }
+    return implode(', ', $parts);
+  }
+
+  /**
+   * SQL expression: use snap only when it has a non-empty, non-sentinel value; else live.
+   */
+  protected function _measurement_snap_or_live_expr($col)
+  {
+    $snap = 'TRIM(IFNULL(oms.`'.$col.'`, \'\'))';
+    $live = 'measurement.`'.$col.'`';
+    return '(CASE
+      WHEN '.$snap.' <> \'\'
+        AND '.$snap.' NOT IN (\'0\', \'00\', \'0.0\', \'0.00\')
+      THEN oms.`'.$col.'`
+      ELSE '.$live.'
+    END)';
+  }
+
   function _measurement_snap_select_sql()
   {
     $parts = array();
@@ -628,11 +670,10 @@ class Order_query_model extends CI_Model
       {
         continue;
       }
-      // Prefer order snap when column exists; always fall back to live measurement
-      // (old snaps / missing PC* snap columns still print current nap).
+      // Prefer real snap values; never let 00/0 placeholders hide live nap.
       if ($this->_measurement_table_has_column('order_measurement_snap', $col))
       {
-        $parts[] = 'COALESCE(NULLIF(TRIM(oms.`'.$col.'`), \'\'), measurement.`'.$col.'`) AS `'.$col.'`';
+        $parts[] = $this->_measurement_snap_or_live_expr($col).' AS `'.$col.'`';
       }
       else
       {
@@ -827,7 +868,9 @@ class Order_query_model extends CI_Model
       }
       if (isset($measurement_row->$field))
       {
-        $data[$field] = $measurement_row->$field;
+        $raw = $measurement_row->$field;
+        // Do not freeze placeholder zeros — store empty so readers fall back to live.
+        $data[$field] = $this->_measurement_is_sentinel_zero($raw) ? NULL : $raw;
       }
     }
     if ( ! isset($data['remarks']))
@@ -984,30 +1027,43 @@ class Order_query_model extends CI_Model
   
   function get_order_order_Detai3($where)
   {
-	//$this->db->distinct();
+	// Cutting / transfer print: ALWAYS live measurement for every garment.
+	// Frozen snap must never print 00 / stale placeholders on the cutting slip.
+	$meas_live = $this->_measurement_live_select_sql();
 	// Explicit transfer emp + cutting master name (avoid select(*) name/empno collisions across joins).
 	// Alias garment type LAST — employee.type ("Cutting") would otherwise overwrite order_dtl.type via SELECT *.
-	// Aliases AFTER * so measurement notes / garment type / customer name win over employee.* collisions.
-    $this->db->select('*, order_dtl.order_remarks AS ORDREMARKS, order_dtl.trnno AS ORDERSR, order_mst.trnno AS `ORDER`, measurement.remarks AS remarks, measurement.remarks AS MREMARKS, measurement.remarks_kurta AS remarks_kurta, measurement.remarks_pajama AS remarks_pajama, measurement.remarks_pent AS remarks_pent, measurement.remarks_shirt AS remarks_shirt, measurement.remarks_coat AS remarks_coat, measurement.remarks_sherwani AS remarks_sherwani, measurement.remarks_waistcoat AS remarks_waistcoat, measurement.remarks_pentcoat AS remarks_pentcoat, transfer_mst.empno AS transfer_empno, employee.name AS cutting_master_name, employee.remarks AS employee_remarks, customer.name AS customer_name, customer.man_napno AS man_napno, order_dtl.type AS garment_type', FALSE);
+	// Measurement aliases AFTER * so live nap wins over employee.* collisions.
+    $this->db->select(
+		'transfer_mst.*, order_mst.*, order_dtl.*, customer.Phone, '.$meas_live
+		.', measurement.remarks AS remarks'
+		.', measurement.remarks AS MREMARKS'
+		.', order_dtl.order_remarks AS ORDREMARKS'
+		.', order_dtl.trnno AS ORDERSR'
+		.', order_mst.trnno AS `ORDER`'
+		.', transfer_mst.empno AS transfer_empno'
+		.', employee.name AS cutting_master_name'
+		.', employee.remarks AS employee_remarks'
+		.', '.$this->_order_customer_name_sql('customer_name')
+		.', '.$this->_order_man_napno_sql_expr().' AS man_napno'
+		.', order_dtl.type AS garment_type',
+		FALSE
+	);
 	$this->db->from('transfer_mst');
  	$this->db->join('order_mst', 'transfer_mst.order_id = order_mst.trnno');
  	$this->db->join('order_dtl', 'order_dtl.order_trnno = transfer_mst.order_id and order_dtl.trnno = transfer_mst.sr');
- 	$this->db->join('measurement', 'measurement.code = order_mst.naap_no');	
+ 	$this->db->join('measurement', 'measurement.code = order_mst.naap_no');
  	$this->db->join('customer', 'customer.code = measurement.customer_code');
 	$this->db->join('employee', 'employee.empno = transfer_mst.empno', 'left');
     $this->db->where($where);
 	$q = $this->db->get();
-	
-    /* after we've made the queries from the database, we will store them inside a variable called $data, and return the variable to the controller */
+
     if($q->num_rows() > 0)
     {
-      // we will store the results in the form of class methods by using $q->result()
-      // if you want to store them as an array you can use $q->result_array()
       foreach ($q->result() as $row)
       {
          $data[] = $row;
       }
-	
+
       return $data;
     }
   }
@@ -1496,6 +1552,7 @@ class Order_query_model extends CI_Model
 
   protected function _select_order_status_fields()
   {
+    // SUIT_DISP_SR = 1..N within order (NOT order_dtl.trnno — that is a large PK).
     $this->db->select('
       order_mst.ostatus,
       order_mst.trnno AS ORDERNO,
@@ -1504,6 +1561,9 @@ class Order_query_model extends CI_Model
       order_mst.trnno AS TRNNO,
       order_dtl.trnno AS SUITNO,
       order_dtl.trnno AS ORDERSR,
+      (SELECT COUNT(*) FROM order_dtl AS od_rank
+        WHERE od_rank.order_trnno = order_dtl.order_trnno
+          AND od_rank.trnno <= order_dtl.trnno) AS SUIT_DISP_SR,
       order_dtl.design AS styleno,
       order_dtl.order_remarks,
       transfer_mst.trnno AS TRANSFERID,
@@ -1558,6 +1618,7 @@ class Order_query_model extends CI_Model
 
   /**
    * DataTables Search box: match order # OR naap OR phone OR customer name.
+   * Digit/phone queries use a narrow indexed path (no name/%LIKE%/employee EXISTS).
    */
   protected function _apply_order_status_dt_q_filter($q)
   {
@@ -1567,33 +1628,72 @@ class Order_query_model extends CI_Model
       return;
     }
     $digits = preg_replace('/\D+/', '', $q);
+    $dig_len = strlen($digits);
+    $is_digit_q = ($digits !== '' && preg_replace('/[\s\-\+]+/', '', $q) === $digits);
+    $looks_phone = $is_digit_q && $dig_len >= 3 && (substr($digits, 0, 1) === '0' || $dig_len >= 7);
+
+    // Fast path: phone number (0306… / 11-digit) — index on customer.Phone only.
+    if ($looks_phone)
+    {
+      $phone_variants = array($digits => TRUE);
+      if (substr($digits, 0, 1) === '0')
+      {
+        $phone_variants[substr($digits, 1)] = TRUE;
+      }
+      else
+      {
+        $phone_variants['0'.$digits] = TRUE;
+      }
+      $this->db->group_start();
+      foreach (array_keys($phone_variants) as $phone)
+      {
+        $p_esc = $this->db->escape_like_str($phone);
+        $this->db->or_where('customer.Phone', $phone);
+        $this->db->or_like('customer.Phone', $p_esc, 'after');
+      }
+      $this->db->group_end();
+      return;
+    }
+
+    // Fast path: order / naap digits (344 → 34469) + optional phone prefix — no name scan.
+    if ($is_digit_q && $dig_len >= 2 && substr($digits, 0, 1) !== '0')
+    {
+      $dig_like = $this->db->escape($this->db->escape_like_str($digits).'%');
+      $this->db->group_start();
+      $this->db->or_where('CAST(order_mst.trnno AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(order_mst.naap_no AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(measurement.code AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
+      if ($dig_len >= 4)
+      {
+        $this->db->or_where('order_mst.trnno', (int) $digits);
+        $this->db->or_where('order_mst.naap_no', (int) $digits);
+        $this->db->or_where('measurement.code', (int) $digits);
+      }
+      $dig_esc = $this->db->escape_like_str($digits);
+      $this->db->or_where('customer.man_napno', $digits);
+      $this->db->or_like('customer.man_napno', $dig_esc, 'after');
+      if ($this->_order_mst_has_column('snap_man_napno'))
+      {
+        $this->db->or_like('order_mst.snap_man_napno', $dig_esc, 'after');
+      }
+      // Also allow phone without leading 0 (3060407042).
+      if ($dig_len >= 3)
+      {
+        $this->db->or_where('customer.Phone', $digits);
+        $this->db->or_like('customer.Phone', $dig_esc, 'after');
+        $this->db->or_where('customer.Phone', '0'.$digits);
+        $this->db->or_like('customer.Phone', $this->db->escape_like_str('0'.$digits), 'after');
+      }
+      $this->db->group_end();
+      return;
+    }
+
     $esc = $this->db->escape_like_str($q);
     $exact = $this->db->escape($q);
     $like = $this->db->escape($esc.'%');
     $like_both = $this->db->escape('%'.$esc.'%');
-    // PK mobile variants: 03XXXXXXXXX and without leading 0.
-    $phone_variants = array();
-    if ($digits !== '')
-    {
-      $phone_variants[$digits] = TRUE;
-      if (substr($digits, 0, 1) === '0' && strlen($digits) >= 10)
-      {
-        $phone_variants[substr($digits, 1)] = TRUE;
-      }
-      elseif (substr($digits, 0, 1) !== '0' && strlen($digits) >= 10)
-      {
-        $phone_variants['0'.$digits] = TRUE;
-      }
-    }
 
     $this->db->group_start();
-    if ($digits !== '' && ctype_digit($digits) && substr($digits, 0, 1) !== '0')
-    {
-      $this->db->or_where('order_mst.trnno', (int) $digits);
-      // Measurement code (internal naap key) when user types the number.
-      $this->db->or_where('order_mst.naap_no', (int) $digits);
-      $this->db->or_where('measurement.code', (int) $digits);
-    }
     if ($this->_order_mst_has_column('snap_man_napno'))
     {
       $this->db->or_where('(order_mst.snap_man_napno = '.$exact.' OR order_mst.snap_man_napno LIKE '.$like.')', NULL, FALSE);
@@ -1603,31 +1703,13 @@ class Order_query_model extends CI_Model
       $this->db->or_where('(order_mst.snap_customer_name = '.$exact.' OR order_mst.snap_customer_name LIKE '.$like_both.')', NULL, FALSE);
     }
     $this->db->or_where('(customer.man_napno = '.$exact.' OR customer.man_napno LIKE '.$like.')', NULL, FALSE);
-    if ($digits !== '')
-    {
-      $this->db->or_where('customer.man_napno', $digits);
-      $this->db->or_like('customer.man_napno', $this->db->escape_like_str($digits), 'after');
-    }
-    foreach (array_keys($phone_variants) as $phone)
-    {
-      $this->db->or_where('customer.Phone', $phone);
-      $this->db->or_like('customer.Phone', $this->db->escape_like_str($phone), 'both');
-    }
     $this->db->or_where('customer.Phone', $q);
     $this->db->or_like('customer.Phone', $esc, 'after');
     $this->db->or_where('customer.name', $q);
     $this->db->or_like('customer.name', $esc, 'both');
-    // Employee name / phone (karigar on current transfer line).
+    // Employee name only for text search (not phone digits).
     $emp_sql = 'EXISTS (SELECT 1 FROM employee e WHERE e.empno = transfer_mst.empno AND ('
-      .'e.name = '.$exact.' OR e.name LIKE '.$like_both;
-    foreach (array_keys($phone_variants) as $phone)
-    {
-      $emp_sql .= ' OR e.phone = '.$this->db->escape($phone)
-        .' OR e.phone LIKE '.$this->db->escape('%'.$this->db->escape_like_str($phone).'%')
-        .' OR e.emergencyphone = '.$this->db->escape($phone)
-        .' OR e.emergencyphone LIKE '.$this->db->escape('%'.$this->db->escape_like_str($phone).'%');
-    }
-    $emp_sql .= '))';
+      .'e.name = '.$exact.' OR e.name LIKE '.$like_both.'))';
     $this->db->or_where($emp_sql, NULL, FALSE);
     $this->db->group_end();
   }
@@ -1961,10 +2043,9 @@ class Order_query_model extends CI_Model
 	protected function _apply_order_status_current_stage_rules($filters, $has_lookup)
 	{
 		$this->db->where("UPPER(TRIM(transfer_mst.status)) <> 'DELIVER'", NULL, FALSE);
-		if ( ! $has_lookup)
-		{
-			$this->db->where('(order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')', NULL, FALSE);
-		}
+		// Never list soft-deactivated orders (or cancelled pipeline lines) on Current — including search.
+		$this->db->where('(order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')', NULL, FALSE);
+		$this->db->where("UPPER(TRIM(transfer_mst.status)) NOT IN ('CANCEL','CANCEL_READY')", NULL, FALSE);
 		$stage = isset($filters['stage']) ? trim((string) $filters['stage']) : '';
 		if ($stage === 'HO' || $stage === 'CUT' || $stage === 'HO2' || $stage === 'STIT')
 		{
@@ -1980,12 +2061,9 @@ class Order_query_model extends CI_Model
 		{
 			$this->db->where('1 = 0', NULL, FALSE);
 		}
-		elseif ($has_lookup)
-		{
-			// Lookup: latest row even if CANCEL / CANCEL_READY. DELIVER excluded above.
-		}
 		else
 		{
+			// Browse + search: open pipeline only (Active stages or Ready = STIT/Deactive).
 			$this->db->group_start();
 			$this->db->where('transfer_mst.status', 'Active');
 			$this->db->or_group_start();
@@ -2129,6 +2207,28 @@ class Order_query_model extends CI_Model
 		$q = $this->db->get();
 		$row = ($q && $q->num_rows() > 0) ? $q->row() : NULL;
 		return $row && isset($row->cnt) ? (int) $row->cnt : 0;
+	}
+
+	/**
+	 * Cheap unfiltered line count for DataTables recordsTotal (no customer/name joins).
+	 */
+	function count_order_status_ssp_total_cheap($scope)
+	{
+		$scope = ($scope === 'delivered') ? 'delivered' : 'current';
+		if ($scope === 'delivered')
+		{
+			$sql = 'SELECT COUNT(*) AS cnt
+				FROM transfer_mst
+				INNER JOIN order_mst ON order_mst.trnno = transfer_mst.order_id
+				INNER JOIN order_dtl ON order_dtl.order_trnno = transfer_mst.order_id AND order_dtl.trnno = transfer_mst.sr
+				WHERE transfer_mst.status = \'DELIVER\'
+				  AND transfer_mst.dept = \'STIT\'
+				  AND (order_mst.ostatus IS NULL OR order_mst.ostatus = 0 OR order_mst.ostatus = \'0\')';
+			$q = $this->db->query($sql);
+			$row = ($q && $q->num_rows() > 0) ? $q->row() : NULL;
+			return $row && isset($row->cnt) ? (int) $row->cnt : 0;
+		}
+		return $this->count_order_status_ssp('current', array(), '');
 	}
 
 	function get_order_status_ssp($scope, $filters = array(), $start = 0, $length = 25, $search = '', $order_by = '', $order_dir = 'ASC')
@@ -2628,9 +2728,60 @@ class Order_query_model extends CI_Model
 	}
 	unset($line_data);
 
+	// Booking-time measurement snapshot = values that belong on the cutting / order print slip.
+	$measurement_snap = NULL;
+	$snap_at = '';
+	if ($this->db->table_exists('order_measurement_snap'))
+	{
+		$snap_q = $this->db->where('order_trnno', $order_id)->limit(1)->get('order_measurement_snap');
+		if ($snap_q && $snap_q->num_rows() > 0)
+		{
+			$measurement_snap = $snap_q->row();
+			if (isset($measurement_snap->snap_at))
+			{
+				$snap_at = (string) $measurement_snap->snap_at;
+			}
+		}
+	}
+
+	// Cutting assignments (who received the cutting slip).
+	$cutting_assignments = array();
+	$this->db->select('transfer_mst.sr, transfer_mst.EDATE AS cut_date, transfer_mst.empno, transfer_mst.status, employee.name AS employee_name');
+	$this->db->from('transfer_mst');
+	$this->db->join('employee', 'employee.empno = transfer_mst.empno', 'left');
+	$this->db->where('transfer_mst.order_id', $order_id);
+	$this->db->where('transfer_mst.dept', 'CUT');
+	$this->db->where('transfer_mst.empno IS NOT NULL', NULL, FALSE);
+	$this->db->where('transfer_mst.empno !=', 0);
+	$this->db->order_by('transfer_mst.trnno', 'ASC');
+	$cut_q = $this->db->get();
+	if ($cut_q && $cut_q->num_rows() > 0)
+	{
+		foreach ($cut_q->result() as $cut_row)
+		{
+			$emp_name = trim((string) $cut_row->employee_name);
+			if ($emp_name === '')
+			{
+				continue;
+			}
+			$sr = (int) $cut_row->sr;
+			$cutting_assignments[] = array(
+				'line_sr' => $sr,
+				'line_no' => isset($lines_by_sr[$sr]['line_no']) ? (int) $lines_by_sr[$sr]['line_no'] : 0,
+				'date' => (string) $cut_row->cut_date,
+				'empno' => (int) $cut_row->empno,
+				'employee' => $emp_name,
+				'status' => (string) $cut_row->status,
+			);
+		}
+	}
+
 	return array(
 		'order' => $order_header,
 		'lines' => array_values($lines_by_sr),
+		'measurement_snap' => $measurement_snap,
+		'snap_at' => $snap_at,
+		'cutting_assignments' => $cutting_assignments,
 	);
   }
 

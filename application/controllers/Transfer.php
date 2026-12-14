@@ -221,13 +221,12 @@ class Transfer extends MY_Controller {
 			0 => 'order_mst.trnno',
 			1 => 'employee.name',
 			2 => 'transfer_mst.EDATE',
-			3 => 'order_mst.EDATE',
-			4 => 'order_mst.RDATE',
-			5 => 'customer.Phone',
-			6 => 'customer.name',
-			7 => 'customer.man_napno',
-			8 => 'order_dtl.order_remarks',
-			9 => 'transfer_mst.dept',
+			3 => 'order_mst.RDATE',
+			4 => 'customer.Phone',
+			5 => 'customer.name',
+			6 => 'customer.man_napno',
+			7 => 'order_dtl.order_remarks',
+			8 => 'transfer_mst.dept',
 		);
 		$order_by = '';
 		$order_dir = 'ASC';
@@ -243,28 +242,49 @@ class Transfer extends MY_Controller {
 			}
 		}
 
-		$total = $this->order_query->count_order_status_ssp($os_scope, $filters, '');
-		$filtered = ($search === '')
-			? $total
-			: $this->order_query->count_order_status_ssp($os_scope, $filters, $search);
+		// Search: cheap total + one filtered count (avoid 2× full join scans per keystroke).
+		if ($search !== '')
+		{
+			$total = $this->order_query->count_order_status_ssp_total_cheap($os_scope);
+			$filtered = $this->order_query->count_order_status_ssp($os_scope, $filters, $search);
+		}
+		else
+		{
+			$total = $this->order_query->count_order_status_ssp($os_scope, $filters, '');
+			$filtered = $total;
+		}
 		$rows = $this->order_query->get_order_status_ssp($os_scope, $filters, $start, $length, $search, $order_by, $order_dir);
 
 		$pay_label = function_exists('t') ? t('order_status_payment') : 'Payment';
 		$del_label = function_exists('t') ? t('order_status_deliver') : 'Deliver';
 		$deact_label = function_exists('t') ? t('order_status_deactivated') : 'Deactivated';
 		$delivered_label = function_exists('t') ? t('order_status_delivered_tab') : 'Delivered';
+		$history_label = function_exists('t') ? t('lifecycle_history') : 'History';
+		$print_label = function_exists('t') ? t('app_print') : 'Print';
+		$print_base = site_url('Order/Order_Print_det');
 
 		$data_out = array();
 		foreach ($rows as $row)
 		{
 			$order_no = isset($row->ORDERNO) ? (int) $row->ORDERNO : 0;
-			$line_sr = isset($row->ORDERSR) ? (int) $row->ORDERSR : (isset($row->SUITNO) ? (int) $row->SUITNO : 1);
+			// ORDERSR/SUITNO = order_dtl.trnno (detail PK). Display uses 1..N suit index.
+			$line_sr = isset($row->ORDERSR) ? (int) $row->ORDERSR : (isset($row->SUITNO) ? (int) $row->SUITNO : 0);
+			$display_sr = isset($row->SUIT_DISP_SR) ? (int) $row->SUIT_DISP_SR : 0;
+			if ($display_sr < 1)
+			{
+				$display_sr = 1;
+			}
 			$xfer_status = isset($row->status) ? trim((string) $row->status) : '';
 			$dept = isset($row->dept) ? strtoupper(trim((string) $row->dept)) : '';
 			$ostatus = isset($row->ostatus) ? (int) $row->ostatus : 0;
 			$is_deactivated = ($ostatus === 1) || $xfer_status === 'CANCEL' || $xfer_status === 'CANCEL_READY';
 			$is_delivered = (strtoupper($xfer_status) === 'DELIVER');
 			$is_ready = ( ! $is_delivered && ! $is_deactivated && $dept === 'STIT' && $xfer_status === 'Deactive');
+			// Current tab: never emit deactivated rows (search used to leak CANCEL / ostatus=1).
+			if ($os_scope !== 'delivered' && $is_deactivated)
+			{
+				continue;
+			}
 
 			$emp_name = isset($row->emp_name) ? trim((string) $row->emp_name) : '';
 			$emp_name = preg_replace('/\s*0{3,}\s*$/u', '', $emp_name);
@@ -279,7 +299,6 @@ class Transfer extends MY_Controller {
 			{
 				$entry_raw = ! empty($row->ORDERDATE) ? $row->ORDERDATE : '';
 			}
-			$order_date = ! empty($row->ORDERDATE) ? $row->ORDERDATE : '';
 			$return_date = ! empty($row->ORDERRDATE) ? $row->ORDERRDATE : '';
 
 			if ($is_deactivated)
@@ -316,7 +335,19 @@ class Transfer extends MY_Controller {
 			}
 
 			$cust = isset($row->name) ? (string) $row->name : '';
-			$actions = '<button type="button" class="btn btn-sm btn-outline-primary dz-btn--outlined btn-os-payment"'
+			$actions = '';
+			// History + Print only on Delivered tab (booking/cutting snapshot + lifecycle).
+			if ($os_scope === 'delivered' && $order_no > 0)
+			{
+				$actions .= '<button type="button" class="btn btn-sm btn-outline-secondary dz-btn--outlined btn-order-lifecycle"'
+					.' data-order-id="'.$order_no.'" data-no-ajax="true" title="'.esc_attr($history_label).'">'
+					.esc_html($history_label).'</button> ';
+				$actions .= '<a class="btn btn-sm btn-outline-dark dz-btn--outlined"'
+					.' href="'.esc_attr(rtrim($print_base, '/').'/'.$order_no).'"'
+					.' target="_blank" rel="noopener noreferrer" data-no-ajax="true" title="'.esc_attr($print_label).'">'
+					.esc_html($print_label).'</a> ';
+			}
+			$actions .= '<button type="button" class="btn btn-sm btn-outline-primary dz-btn--outlined btn-os-payment"'
 				.' data-order-id="'.$order_no.'" data-customer="'.esc_attr($cust).'">'.esc_html($pay_label).'</button>';
 			if ($is_ready)
 			{
@@ -326,18 +357,18 @@ class Transfer extends MY_Controller {
 
 			$phone = isset($row->Phone) ? (string) $row->Phone : '';
 			$phone_digits = preg_replace('/\D+/', '', $phone);
-			$order_display = $order_no.'-'.$line_sr;
+			// Suit line display: 30554-1, 30554-2 (not 30554-54878 detail PK)
+			$order_display = $order_no.'-'.$display_sr;
 
 			$data_out[] = array(
-				'<span data-search="'.esc_attr($order_no.' '.$order_display).'">'.esc_html($order_display).'</span>',
+				'<span class="os-strong" data-search="'.esc_attr($order_no.' '.$order_display.($line_sr > 0 ? ' '.$line_sr : '')).'">'.esc_html($order_display).'</span>',
 				esc_html($emp_name),
 				($entry_raw !== '' && $entry_raw !== NULL) ? date('d-m-Y', strtotime($entry_raw)) : '',
-				($order_date !== '' && $order_date !== NULL) ? date('d-m-Y', strtotime($order_date)) : '',
 				($return_date !== '' && $return_date !== NULL) ? date('d-m-Y', strtotime($return_date)) : '',
 				'<span data-search="'.esc_attr($phone_digits.' '.$phone).'">'.esc_html($phone).'</span>',
 				esc_html($cust),
-				esc_html(isset($row->man_napno) ? (string) $row->man_napno : ''),
-				esc_html(isset($row->order_remarks) ? (string) $row->order_remarks : ''),
+				'<span class="os-strong">'.esc_html(isset($row->man_napno) ? (string) $row->man_napno : '').'</span>',
+				'<span class="os-remarks urd">'.esc_html(isset($row->order_remarks) ? (string) $row->order_remarks : '').'</span>',
 				$status_html,
 				'<span class="os-actions-cell">'.$actions.'</span>',
 			);
@@ -545,12 +576,16 @@ class Transfer extends MY_Controller {
 			}
 			$cells[] = esc_html($order_no.'-'.$display_sr);
 			$cells[] = esc_html($emp_name);
-			$cells[] = ($entry !== '' && $entry !== NULL) ? date('d-m-Y', strtotime($entry)) : '';
-			$cells[] = ($ret !== '' && $ret !== NULL) ? date('d-m-Y', strtotime($ret)) : '';
+			$cells[] = ($entry !== '' && $entry !== NULL)
+				? '<span class="tt-date">'.esc_html(date('d-m-Y', strtotime($entry))).'</span>'
+				: '';
+			$cells[] = ($ret !== '' && $ret !== NULL)
+				? '<span class="tt-date">'.esc_html(date('d-m-Y', strtotime($ret))).'</span>'
+				: '';
 			$cells[] = esc_html((string) $row->Phone);
 			$cells[] = esc_html((string) $row->name);
 			$cells[] = esc_html((string) $row->man_napno);
-			$cells[] = esc_html((string) $row->order_remarks);
+			$cells[] = '<span class="tt-remarks urd">'.esc_html((string) $row->order_remarks).'</span>';
 
 			$view = '';
 			if ($dept === 'CUT' || $dept === 'STIT')
