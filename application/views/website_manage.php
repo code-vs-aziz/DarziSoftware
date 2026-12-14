@@ -37,7 +37,12 @@ $base = site_url('Website');
 
 								<?php if ( ! $table_ready) { ?>
 									<div class="alert alert-warning">
-										Run <code>application/sql/website_schema.sql</code> on the ERP database, then refresh.
+										<p class="mb-2">Website tables are missing on this database. Install them once to open Manage Website.</p>
+										<form method="post" action="<?php echo esc_attr(site_url('Website/install_schema')); ?>" class="mb-0">
+											<?php $this->load->view('partials/csrf_field'); ?>
+											<button type="submit" class="btn btn-primary dz-btn--filled">Install website schema</button>
+										</form>
+										<p class="small text-muted mb-0 mt-2">Runs <code>application/sql/website_schema.sql</code> (safe to re-run).</p>
 									</div>
 								<?php } else { ?>
 

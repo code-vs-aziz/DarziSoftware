@@ -1,0 +1,50 @@
+name: Apply website schema
+
+on:
+  workflow_dispatch:
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run website_schema.sql on VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -e
+            cd /var/www/darzibaba
+            if [ ! -f application/sql/website_schema.sql ]; then
+              echo "ERROR: website_schema.sql missing on server"
+              exit 1
+            fi
+            if [ ! -f .env ]; then
+              echo "ERROR: .env missing"
+              exit 1
+            fi
+            # Parse DB_* from .env without sourcing (values may have spaces/quotes).
+            get_env() {
+              local key="$1"
+              local line
+              line=$(grep -E "^${key}=" .env | tail -n1 || true)
+              echo "${line#${key}=}" | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+            }
+            DB_HOST=$(get_env DB_HOST)
+            DB_PORT=$(get_env DB_PORT)
+            DB_USER=$(get_env DB_USER)
+            DB_PASSWORD=$(get_env DB_PASSWORD)
+            DB_NAME=$(get_env DB_NAME)
+            DB_HOST=${DB_HOST:-127.0.0.1}
+            DB_PORT=${DB_PORT:-3306}
+            DB_USER=${DB_USER:-root}
+            DB_NAME=${DB_NAME:-alibaba}
+            echo "Applying website_schema.sql to ${DB_NAME}@${DB_HOST}:${DB_PORT} as ${DB_USER}"
+            if [ -n "$DB_PASSWORD" ]; then
+              mysql -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" -p"$DB_PASSWORD" "$DB_NAME" < application/sql/website_schema.sql
+            else
+              mysql -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" "$DB_NAME" < application/sql/website_schema.sql
+            fi
+            mysql -h"$DB_HOST" -P"$DB_PORT" -u"$DB_USER" ${DB_PASSWORD:+-p"$DB_PASSWORD"} "$DB_NAME" -e "SHOW TABLES LIKE 'web_%';"
+            echo "Website schema apply OK $(date -Is)"

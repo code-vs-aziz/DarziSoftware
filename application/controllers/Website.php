@@ -25,6 +25,34 @@ class Website extends MY_Controller
 		$this->load->view('website_manage', $data);
 	}
 
+	/**
+	 * One-click apply of application/sql/website_schema.sql (admin session).
+	 */
+	public function install_schema()
+	{
+		if (strtoupper((string) $this->input->method(TRUE)) !== 'POST')
+		{
+			redirect('Website');
+			return;
+		}
+		if ($this->website_model->has_tables())
+		{
+			$this->session->set_flashdata('success_msg', 'Website tables already installed.');
+			redirect('Website');
+			return;
+		}
+		$result = $this->website_model->install_schema();
+		if ( ! empty($result['ok']))
+		{
+			$this->session->set_flashdata('success_msg', isset($result['message']) ? $result['message'] : 'Website schema installed.');
+		}
+		else
+		{
+			$this->session->set_flashdata('error', isset($result['message']) ? $result['message'] : 'Schema install failed.');
+		}
+		redirect('Website');
+	}
+
 	public function settings()
 	{
 		$data = array(

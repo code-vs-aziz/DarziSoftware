@@ -12,6 +12,141 @@ class Website_model extends CI_Model
 			&& $this->db->table_exists('web_customer_sessions');
 	}
 
+	/**
+	 * Apply application/sql/website_schema.sql (safe to re-run).
+	 *
+	 * @return array{ok:bool,message:string,statements?:int}
+	 */
+	public function install_schema()
+	{
+		$path = APPPATH.'sql/website_schema.sql';
+		if ( ! is_file($path) || ! is_readable($path))
+		{
+			return array('ok' => FALSE, 'message' => 'website_schema.sql not found');
+		}
+
+		$sql_raw = file_get_contents($path);
+		if ($sql_raw === FALSE || trim($sql_raw) === '')
+		{
+			return array('ok' => FALSE, 'message' => 'website_schema.sql is empty');
+		}
+
+		$host = $this->db->hostname;
+		$port = ! empty($this->db->port) ? (int) $this->db->port : 3306;
+		$user = $this->db->username;
+		$pass = $this->db->password;
+		$name = $this->db->database;
+		$conn = @mysqli_connect($host, $user, $pass, $name, $port);
+		if ( ! $conn)
+		{
+			return array('ok' => FALSE, 'message' => 'DB connect failed: '.mysqli_connect_error());
+		}
+		@mysqli_set_charset($conn, 'utf8mb4');
+		@mysqli_query($conn, 'SET FOREIGN_KEY_CHECKS=0');
+
+		$statements = $this->_split_sql_statements($sql_raw);
+		$ran = 0;
+		$errors = array();
+		foreach ($statements as $sql)
+		{
+			$sql = trim($sql);
+			if ($sql === '' || $sql === ';')
+			{
+				continue;
+			}
+			if ( ! @mysqli_query($conn, $sql))
+			{
+				$err = mysqli_error($conn);
+				// RBAC seed may fail if roles table differs — website tables still OK.
+				if (stripos($sql, 'rbac_') !== FALSE)
+				{
+					$errors[] = $err;
+					continue;
+				}
+				@mysqli_query($conn, 'SET FOREIGN_KEY_CHECKS=1');
+				@mysqli_close($conn);
+				return array(
+					'ok' => FALSE,
+					'message' => 'SQL error: '.$err,
+					'statements' => $ran,
+				);
+			}
+			$ran++;
+			while (mysqli_more_results($conn) && mysqli_next_result($conn))
+			{
+				$res = mysqli_store_result($conn);
+				if ($res)
+				{
+					mysqli_free_result($res);
+				}
+			}
+		}
+
+		@mysqli_query($conn, 'SET FOREIGN_KEY_CHECKS=1');
+		@mysqli_close($conn);
+
+		// Clear CI table-exists cache so has_tables() sees new tables.
+		if (isset($this->db->data_cache['table_names']))
+		{
+			unset($this->db->data_cache['table_names']);
+		}
+
+		if ( ! $this->has_tables())
+		{
+			return array(
+				'ok' => FALSE,
+				'message' => 'Schema ran but required tables are still missing',
+				'statements' => $ran,
+			);
+		}
+
+		$msg = 'Website schema installed ('.$ran.' statements)';
+		if ( ! empty($errors))
+		{
+			$msg .= '; RBAC seed skipped/partial';
+		}
+		return array('ok' => TRUE, 'message' => $msg, 'statements' => $ran);
+	}
+
+	/**
+	 * @param string $sql
+	 * @return array
+	 */
+	protected function _split_sql_statements($sql)
+	{
+		$sql = preg_replace('/^\s*--.*$/m', '', $sql);
+		$out = array();
+		$buf = '';
+		$in_single = FALSE;
+		$in_double = FALSE;
+		$len = strlen($sql);
+		for ($i = 0; $i < $len; $i++)
+		{
+			$ch = $sql[$i];
+			$prev = $i > 0 ? $sql[$i - 1] : '';
+			if ($ch === "'" && ! $in_double && $prev !== '\\')
+			{
+				$in_single = ! $in_single;
+			}
+			elseif ($ch === '"' && ! $in_single && $prev !== '\\')
+			{
+				$in_double = ! $in_double;
+			}
+			if ($ch === ';' && ! $in_single && ! $in_double)
+			{
+				$out[] = $buf;
+				$buf = '';
+				continue;
+			}
+			$buf .= $ch;
+		}
+		if (trim($buf) !== '')
+		{
+			$out[] = $buf;
+		}
+		return $out;
+	}
+
 	public function get_settings()
 	{
 		if ( ! $this->db->table_exists('web_settings'))
