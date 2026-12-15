@@ -232,9 +232,9 @@
 							return;
 						}
 						if (found) {
-							// Cache painted matches — still soft-refresh in background for freshness.
-							markTableRefreshing($table, true);
-							softNavigate(url);
+							// Cache already painted matches — do NOT soft-navigate
+							// (that blanked the table and reloaded the whole shell).
+							markTableRefreshing($table, false);
 							return;
 						}
 						softNavigate(url);
@@ -767,48 +767,13 @@
 			if (mySeq !== orderListInitSeq) {
 				return null;
 			}
-			// Clear any stuck indicator left on parents before re-init.
 			markTableRefreshing($table, false);
 			safeDestroyOrderListTable($table);
 			if (mySeq !== orderListInitSeq) {
 				return null;
 			}
-			var keepSearchFocus = !!preserveFocus;
-			var searchBlurTimer = null;
-			var savedCaret = {
-				start: preserveStart,
-				end: preserveEnd
-			};
 
-			function osFilterEl() {
-				return $table.closest('.dataTables_wrapper').find('.dataTables_filter input').get(0);
-			}
-
-			function pinOsSearchFocus() {
-				if (!keepSearchFocus) {
-					return;
-				}
-				var el = osFilterEl();
-				if (!el) {
-					return;
-				}
-				var start =
-					typeof el.selectionStart === 'number' && document.activeElement === el
-						? el.selectionStart
-						: savedCaret.start;
-				var end =
-					typeof el.selectionEnd === 'number' && document.activeElement === el
-						? el.selectionEnd
-						: savedCaret.end;
-				if (start === null || typeof start !== 'number') {
-					start = String(el.value || '').length;
-				}
-				if (end === null || typeof end !== 'number') {
-					end = start;
-				}
-				restoreFilterCaret(el, start, end);
-			}
-
+			var lastOsXhr = null;
 			var dt = $table.DataTable({
 				pagingType: 'full_numbers',
 				pageLength: 25,
@@ -818,7 +783,6 @@
 				],
 				searching: true,
 				searchDelay: 50,
-				// No "Processing..." overlay / blue line on live search — feels sticky and noisy.
 				processing: false,
 				serverSide: true,
 				ordering: true,
@@ -843,15 +807,18 @@
 						d.stage = f.stage;
 						d.return_from = f.return_from;
 						d.return_to = f.return_to;
-						d._ts = Date.now();
 					},
 					dataSrc: function (json) {
 						markTableRefreshing($table, false);
 						return (json && json.data) || [];
 					},
-					error: function () {
+					error: function (_xhr, textStatus) {
 						markTableRefreshing($table, false);
-						if (mySeq !== orderListInitSeq) {
+						if (mySeq !== orderListInitSeq || textStatus === 'abort') {
+							return;
+						}
+						// Online: keep current rows — do not destroy into empty client table.
+						if (!isOfflineNow()) {
 							return;
 						}
 						if (
@@ -874,65 +841,33 @@
 				},
 				drawCallback: function () {
 					markTableRefreshing($table, false);
-					// Keep typing focus after every SSP redraw / "loading" paint.
-					window.requestAnimationFrame(function () {
-						pinOsSearchFocus();
-					});
 				}
 			});
-			// Keep indicators cleared — do not flash blue line on every search XHR.
-			$table.off('preXhr.dt.osRefresh xhr.dt.osRefresh preXhr.dt.osKeepFocus xhr.dt.osKeepFocus');
+			$table.off('search.dt.DT');
+			$table.off('preXhr.dt.osRefresh xhr.dt.osRefresh preXhr.dt.osAbort');
+			$table.on('preXhr.dt.osAbort', function (_e, _settings, jqXhr) {
+				if (lastOsXhr && lastOsXhr !== jqXhr && lastOsXhr.readyState !== 4) {
+					try {
+						lastOsXhr.abort();
+					} catch (eAbort) {
+						/* ignore */
+					}
+				}
+				lastOsXhr = jqXhr;
+			});
 			markTableRefreshing($table, false);
 			var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
 			styleSearchInput($filter);
+			$filter.attr('type', 'text');
 			$filter.attr('id', 'os-ssp-live-search');
 			$filter.attr('name', 'os_ssp_live_search');
-			// Own live search — avoid DataTables default debounce stacking a second request.
+			// Own live search — leave caret alone; do not pin focus on every redraw.
 			$filter.off('keyup.DT search.DT input.DT paste.DT cut.DT keypress.DT');
-			$filter
-				.off('focus.osKeepFocus blur.osKeepFocus')
-				.on('focus.osKeepFocus', function () {
-					clearTimeout(searchBlurTimer);
-					keepSearchFocus = true;
-					var el = this;
-					if (typeof el.selectionStart === 'number') {
-						savedCaret.start = el.selectionStart;
-						savedCaret.end = el.selectionEnd;
-					}
-				})
-				.on('blur.osKeepFocus', function () {
-					clearTimeout(searchBlurTimer);
-					// Delay: SSP draw can blur briefly — only drop pin if user truly left.
-					searchBlurTimer = window.setTimeout(function () {
-						var el = osFilterEl();
-						if (el && document.activeElement === el) {
-							keepSearchFocus = true;
-							return;
-						}
-						keepSearchFocus = false;
-					}, 120);
-				});
-			$table.on('preXhr.dt.osKeepFocus', function () {
-				var el = osFilterEl();
-				if (el && document.activeElement === el) {
-					keepSearchFocus = true;
-					if (typeof el.selectionStart === 'number') {
-						savedCaret.start = el.selectionStart;
-						savedCaret.end = el.selectionEnd;
-					}
-				}
-			});
-			$table.on('xhr.dt.osKeepFocus', function () {
-				window.requestAnimationFrame(function () {
-					pinOsSearchFocus();
-				});
-			});
+			$filter.off('focus.osKeepFocus blur.osKeepFocus');
 			if (initialSearch) {
 				$filter.val(initialSearch);
-				keepSearchFocus = true;
 				dt.search(initialSearch).draw();
 			}
-			// Keep hidden dt_q in sync for form submits (scope / dates / stage).
 			$('#os-status-filter-form')
 				.off('submit.osSspSearch')
 				.on('submit.osSspSearch', function () {
@@ -941,32 +876,23 @@
 						$hidden.val(String($filter.val() || '').replace(/^\s+|\s+$/g, ''));
 					}
 				});
-			// Live filter while typing — ONE handler only (double namespace = double XHR).
 			var sspSearchTimer = null;
 			var sspSearchSeq = 0;
 			var sspLastSent = null;
 			$filter.off('input.osSspDtq input.osSspLive keyup.osSspLive').on('input.osSspLive', function () {
-				keepSearchFocus = true;
-				clearTimeout(searchBlurTimer);
-				var el = this;
-				if (typeof el.selectionStart === 'number') {
-					savedCaret.start = el.selectionStart;
-					savedCaret.end = el.selectionEnd;
-				}
 				var raw = String($(this).val() || '').replace(/^\s+|\s+$/g, '');
 				var $hidden = $('#os-dt-q-input');
 				if ($hidden.length) {
 					$hidden.val(raw);
 				}
 				clearTimeout(sspSearchTimer);
-				var mySeq = ++sspSearchSeq;
+				var searchSeq = ++sspSearchSeq;
 				var digits = raw.replace(/\D/g, '');
 				var digitLen = digits.length;
 				var looksPhone = digitLen >= 3 && (digits.charAt(0) === '0' || digitLen >= 7);
-				// Wait for typing pause — phone numbers especially (avoids 10+ queued SSP hits).
 				var delay = looksPhone ? 280 : digitLen >= 3 || raw.length >= 3 ? 160 : 220;
 				sspSearchTimer = window.setTimeout(function () {
-					if (mySeq !== sspSearchSeq) {
+					if (searchSeq !== sspSearchSeq) {
 						return;
 					}
 					if (!$.fn.DataTable.isDataTable($table[0])) {
@@ -976,20 +902,20 @@
 						return;
 					}
 					sspLastSent = raw;
-					keepSearchFocus = true;
-					var live = osFilterEl();
-					if (live && typeof live.selectionStart === 'number') {
-						savedCaret.start = live.selectionStart;
-						savedCaret.end = live.selectionEnd;
-					}
 					dt.search(raw).draw(false);
-					pinOsSearchFocus();
 				}, delay);
 			});
-			if (preserveFocus || initialSearch) {
-				keepSearchFocus = true;
+			if (preserveFocus && preserveVal) {
 				restoreFilterCaret($filter.get(0), preserveStart, preserveEnd);
 			}
+			// Stage change: reload SSP in place — no full page submit (list flicker).
+			$('#os-filter-stage')
+				.off('change.osSspStage')
+				.on('change.osSspStage', function () {
+					if ($.fn.DataTable.isDataTable($table[0])) {
+						$table.DataTable().ajax.reload(null, false);
+					}
+				});
 			return dt;
 		}
 

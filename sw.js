@@ -4,7 +4,7 @@
  * 3) Mutating GETs: network-only — never Welcome / stale page substitute.
  */
 /* eslint-disable no-restricted-globals */
-var CACHE_VERSION = 'darzi-erp-safe-v41';
+var CACHE_VERSION = 'darzi-erp-safe-v42';
 var SHELL_CACHE = CACHE_VERSION + '-shell';
 var PAGE_CACHE = CACHE_VERSION + '-pages';
 var OFFLINE_APP = '/offline-app.html';
@@ -24,18 +24,18 @@ var SHELL_URLS = [
 	'/css/dz-mobile-app.css?v=6',
 	'/css/erp-form-enhancements.css?v=5',
 	'/js/jquery-3.3.1.js',
-	'/js/transfer-bulk-table.js?v=10',
-	'/js/order-detail-datatable.js?v=29',
-	'/js/app-datatables-init.js?v=3',
+	'/js/transfer-bulk-table.js?v=16',
+	'/js/order-detail-datatable.js?v=30',
+	'/js/app-datatables-init.js?v=4',
 	'/js/offline/db.js?v=7',
 	'/js/offline/connectivity.js?v=6',
 	'/js/offline/sync-engine.js?v=11',
 	'/js/offline/search.js?v=3',
-	'/js/offline/lists.js?v=12',
+	'/js/offline/lists.js?v=13',
 	'/js/offline/ui.js?v=18',
-	'/js/app-ajax-shell.js?v=38',
+	'/js/app-ajax-shell.js?v=39',
 	'/js/offline/nav.js?v=3',
-	'/js/offline/forms.js?v=11',
+	'/js/offline/forms.js?v=12',
 	'/js/offline/bootstrap.js?v=20',
 	'/js/offline/prefetch.js?v=5',
 	'/js/offline/desk-ops.js?v=8',
@@ -379,6 +379,16 @@ function isOneTimeTokenFormPath(url) {
 	);
 }
 
+/** Print slip after save — never swap for Welcome / offline-app on slow load. */
+function isPrintResultPath(url) {
+	var p = String((url && url.pathname) || '').toLowerCase();
+	return (
+		p.indexOf('order_print') !== -1 ||
+		p.indexOf('/order/order_print') !== -1 ||
+		p.indexOf('transfer_print') !== -1
+	);
+}
+
 function actionFailResponse() {
 	return new Response(
 		'<!DOCTYPE html><html><body style="font-family:sans-serif;padding:2rem">' +
@@ -438,6 +448,16 @@ self.addEventListener('fetch', function (event) {
 							});
 						});
 					})
+			);
+			return;
+		}
+
+		// Print after order/transfer save: network only — never Welcome/offline-app.
+		if (isPrintResultPath(url)) {
+			event.respondWith(
+				fetch(request).catch(function () {
+					return actionFailResponse();
+				})
 			);
 			return;
 		}

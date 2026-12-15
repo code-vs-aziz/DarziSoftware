@@ -45,6 +45,15 @@
 		return window.DarziOffline.connectivity && window.DarziOffline.connectivity.isOnline();
 	}
 
+	/**
+	 * Shop reliability: native Save/POST must run whenever the browser says
+	 * online. A failed/pending health ping must NOT steal the submit and dump
+	 * the user on Welcome (that looked like "order saved → Welcome").
+	 */
+	function browserSaysOnline() {
+		return typeof navigator === 'undefined' || navigator.onLine !== false;
+	}
+
 	function pathOf(action) {
 		try {
 			var u = new URL(action, window.location.href);
@@ -700,7 +709,8 @@
 
 		var action = form.getAttribute('action') || window.location.href;
 		var kind = classifyForm(form);
-		var online = isOnline();
+		// Prefer browser online for submit gating (health ping can lag/flicker).
+		var online = browserSaysOnline();
 
 		if (isOnlineOnlyAction(action)) {
 			if (!online) {
@@ -735,8 +745,8 @@
 			return;
 		}
 
-		// Online: never queue-intercept — native POST is instant for the shop
-		// (real IDs, print/redirect). Offline: local queue, no sync wait.
+		// Online (browser): never queue-intercept — native POST → print/redirect.
+		// Only queue when navigator.onLine is false.
 		if (online) {
 			return;
 		}

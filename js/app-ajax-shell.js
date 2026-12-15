@@ -515,8 +515,8 @@
 	}
 
 	function isDataTableListPage(path) {
-		return path.indexOf('/transfer_table') !== -1
-			|| path.indexOf('/search_customer') !== -1
+		// transfer_table uses soft AJAX like Order Status (avoids full reload flicker).
+		return path.indexOf('/search_customer') !== -1
 			|| /\/employee\/?$/.test(path)
 			|| /\/customer\/?$/.test(path)
 			|| /\/suit\/?$/.test(path)
@@ -525,12 +525,13 @@
 			|| /\/button\/?$/.test(path);
 	}
 
-	/** Order listing pages where soft (non-blocking) AJAX refresh is preferred. */
+	/** Listing pages where soft (non-blocking) AJAX refresh is preferred. */
 	function isSoftAjaxListPath(path) {
 		path = normalizePath(path || '');
 		return path.indexOf('/order_status') !== -1
 			|| path.indexOf('/order_issue') !== -1
-			|| path.indexOf('/order_view_det') !== -1;
+			|| path.indexOf('/order_view_det') !== -1
+			|| path.indexOf('/transfer_table') !== -1;
 	}
 
 	function mainContentHasTable() {

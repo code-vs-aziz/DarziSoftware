@@ -1951,6 +1951,10 @@ public function process()
 			$this->session->set_flashdata('suss', 'duplicate');
 			$naap = (int) $this->input->post('Naapno');
 			$cust = (int) $this->input->post('Customerno');
+			if ($cust < 1)
+			{
+				$cust = (int) $this->input->post('customer_NO');
+			}
 			if ($cust > 0 && $naap > 0)
 			{
 				redirect('Order/order_add1/'.$cust.'/'.$naap);
@@ -1961,7 +1965,8 @@ public function process()
 				redirect('Order/order_view/'.$naap);
 				return;
 			}
-			redirect('Welcome');
+			// Never dump a failed save on Welcome — return to customer search.
+			redirect('Welcome/search_customer');
 			return;
 		}
 

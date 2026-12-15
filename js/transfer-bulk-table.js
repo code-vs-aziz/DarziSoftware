@@ -144,9 +144,19 @@
 				return null;
 			}
 			var opts = $.extend(true, {}, dtOptions, extraOpts || {});
+			opts.autoWidth = false;
+			opts.scrollX = true;
+			var entryCol = bulkEnabled ? 3 : 2;
+			var returnCol = bulkEnabled ? 4 : 3;
+			var remarksCol = bulkEnabled ? 8 : 7;
+			var defs = [
+				{ className: 'dt-nowrap', targets: [entryCol, returnCol] },
+				{ className: 'tt-remarks-cell', targets: [remarksCol] }
+			];
 			if (bulkEnabled) {
-				opts.columnDefs = [{ orderable: false, targets: 0 }];
+				defs.push({ orderable: false, className: 'tt-col-check', targets: 0 });
 			}
+			opts.columnDefs = defs;
 			var dt;
 			try {
 				dt = $table.DataTable(opts);
@@ -177,10 +187,13 @@
 						d[k] = csrf[k];
 					});
 					d.dept = dept;
-					d._ts = Date.now();
 				},
-				error: function () {
-					if (mySeq !== initSeq) {
+				error: function (_xhr, textStatus) {
+					if (mySeq !== initSeq || textStatus === 'abort') {
+						return;
+					}
+					// Keep painted rows when online — do not destroy into empty client table.
+					if (!offline) {
 						return;
 					}
 					if (
@@ -204,11 +217,14 @@
 		}
 
 		function startSsp() {
-			dtOptions.processing = true;
+			dtOptions.processing = false;
 			dtOptions.serverSide = true;
 			dtOptions.ajax = sspAjaxOpts();
 			var dt = finishInit();
 			if (dt && $table && $table.length) {
+				var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
+				$filter.attr('type', 'text');
+				$table.off('search.dt.DT');
 				$table
 					.off('preXhr.dt.tbRefresh xhr.dt.tbRefresh')
 					.on('preXhr.dt.tbRefresh', function () {
@@ -234,7 +250,6 @@
 				window.DarziOffline.lists &&
 				typeof window.DarziOffline.lists.transferRows === 'function'
 			) {
-				// Sync shell first so a second reinit cannot race an empty table.
 				finishInit({
 					serverSide: false,
 					processing: true,
@@ -254,43 +269,7 @@
 				});
 				return;
 			}
-			// Online cache-first: paint IndexedDB rows immediately, then upgrade to SSP.
-			if (
-				!offline &&
-				window.DarziOffline &&
-				window.DarziOffline.lists &&
-				typeof window.DarziOffline.lists.transferRows === 'function'
-			) {
-				window.DarziOffline.lists.transferRows(dept).then(function (rows) {
-					if (mySeq !== initSeq) {
-						return;
-					}
-					if (rows && rows.length) {
-						finishInit({
-							serverSide: false,
-							processing: false,
-							data: rows
-						});
-						var $wrap = $table.closest('.dataTables_wrapper');
-						if ($wrap.length) {
-							$wrap.addClass('dz-table-refreshing');
-						}
-						// Background SSP replaces cached snapshot with live page.
-						window.setTimeout(function () {
-							if (mySeq !== initSeq) {
-								return;
-							}
-							$table.closest('.dataTables_wrapper').removeClass('dz-table-refreshing');
-							$table.parent().removeClass('dz-table-refreshing');
-							$table.closest('section, .card-body').removeClass('dz-table-refreshing');
-							startSsp();
-						}, 40);
-						return;
-					}
-					startSsp();
-				});
-				return;
-			}
+			// Online: one SSP table only — never cache-paint then destroy (list flicker).
 			startSsp();
 			return;
 		}
@@ -382,7 +361,16 @@
 		window.DarziOffline.connectivity.onChange(function (st) {
 			var next = st && st.status ? st.status : '';
 			if (last === 'offline' && next === 'online' && transferBulkTableEl().length) {
-				window.initTransferBulkTable();
+				var $t = transferBulkTableEl();
+				if ($.fn.DataTable && $.fn.DataTable.isDataTable($t[0])) {
+					try {
+						$t.DataTable().ajax.reload(null, false);
+					} catch (eReload) {
+						window.initTransferBulkTable();
+					}
+				} else {
+					window.initTransferBulkTable();
+				}
 				refreshOfflineListsQuiet();
 			}
 			last = next;

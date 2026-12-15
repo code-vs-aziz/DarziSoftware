@@ -563,6 +563,11 @@
 				}
 			}
 		}
+		// SSP Order Status owns its DataTable — never destroy/reinit from cache paint
+		// (that blanked the list on live shop). Offline non-SSP still reinits.
+		if (String(table.getAttribute('data-ssp') || '') === '1') {
+			return;
+		}
 		if (typeof window.initOrderListDataTable === 'function') {
 			window.initOrderListDataTable();
 		}

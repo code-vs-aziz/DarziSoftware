@@ -120,17 +120,17 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=2"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=29"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=30"></script>
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
 	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=6"></script>
 	<script src="<?php echo base_url(); ?>js/config-predefined.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=15"></script>
-	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=3"></script>
+	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=16"></script>
+	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=4"></script>
 <?php } ?>
 	<script src="<?php echo base_url(); ?>js/dz-open-nav.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=38"></script>
+	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=39"></script>
 	<script src="<?php echo base_url(); ?>js/dz-responsive-shell.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/dz-date-picker.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/app-notifications.js?v=3"></script>
@@ -146,7 +146,7 @@ else
 		'enabled' => TRUE,
 		'apiBase' => site_url('api/erp_sync'),
 		'healthUrl' => site_url('api/erp_sync/health'),
-		'swUrl' => base_url('sw.js?v=41'),
+		'swUrl' => base_url('sw.js?v=42'),
 		'swScope' => base_url(),
 		'homeUrl' => site_url('Welcome'),
 		'loginUrl' => site_url('Login'),
@@ -164,9 +164,9 @@ else
 	<script src="<?php echo base_url(); ?>js/offline/connectivity.js?v=6"></script>
 	<script src="<?php echo base_url(); ?>js/offline/sync-engine.js?v=11"></script>
 	<script src="<?php echo base_url(); ?>js/offline/search.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=12"></script>
+	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=13"></script>
 	<script src="<?php echo base_url(); ?>js/offline/nav.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/forms.js?v=11"></script>
+	<script src="<?php echo base_url(); ?>js/offline/forms.js?v=12"></script>
 	<script src="<?php echo base_url(); ?>js/offline/prefetch.js?v=5"></script>
 	<script src="<?php echo base_url(); ?>js/offline/desk-ops.js?v=8"></script>
 	<script src="<?php echo base_url(); ?>js/offline/ui.js?v=18"></script>

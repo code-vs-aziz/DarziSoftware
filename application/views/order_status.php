@@ -83,7 +83,7 @@ $this->load->helper('ui');
 											<?php if ( ! $os_is_delivered_scope) { ?>
 											<div class="col-md-3 mb-2">
 												<label class="mb-1"><strong>Stage</strong></label>
-												<select name="stage" id="os-filter-stage" class="form-control form-control-sm" onchange="this.form.submit()">
+												<select name="stage" id="os-filter-stage" class="form-control form-control-sm">
 													<option value="" <?php echo $os_stage === '' ? 'selected' : ''; ?>>All</option>
 													<option value="HO" <?php echo $os_stage === 'HO' ? 'selected' : ''; ?>>Booking</option>
 													<option value="CUT" <?php echo $os_stage === 'CUT' ? 'selected' : ''; ?>>Cutting</option>

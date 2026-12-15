@@ -35,7 +35,20 @@
 		reinitQueued = false;
 
 		try {
-			destroyStaleDataTables();
+			// Do not pre-destroy Order Status / transfer SSP tables — their inits
+			// destroy when needed. Extra destroy here blanked lists on soft nav.
+			$('table#example')
+				.not('[data-order-list-table]')
+				.not('[data-transfer-table]')
+				.each(function () {
+					if ($.fn.DataTable.isDataTable(this)) {
+						try {
+							$(this).DataTable().destroy();
+						} catch (e) {
+							/* ignore */
+						}
+					}
+				});
 
 			if ($('table#example.order-detail-table').length && typeof window.initOrderDetailDataTable === 'function') {
 				window.initOrderDetailDataTable();
