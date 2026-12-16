@@ -454,23 +454,98 @@
 			return;
 		}
 		body.innerHTML = renderPreviewHtml(collectPreviewData());
-		if (window.AppModal) {
-			window.AppModal.show('#orderPreviewModal');
-		} else if (window.jQuery) {
-			window.jQuery('#orderPreviewModal').modal('show');
-		}
+		var modal = byId('orderPreviewModal');
 		var confirmBtn = byId('orderPreviewConfirmBtn');
 		if (!confirmBtn) {
+			if (window.AppModal) {
+				window.AppModal.show('#orderPreviewModal');
+			} else if (window.jQuery) {
+				window.jQuery('#orderPreviewModal').modal('show');
+			}
 			return;
 		}
-		confirmBtn.onclick = function () {
+
+		var submitted = false;
+		function runConfirm() {
+			if (submitted) {
+				return;
+			}
+			submitted = true;
+			document.removeEventListener('keydown', onEnterConfirm, true);
+			if (window.jQuery && modal) {
+				window.jQuery(modal).off('shown.bs.modal.orderPreviewEnter');
+				window.jQuery(modal).off('hidden.bs.modal.orderPreviewEnter');
+			}
 			if (window.AppModal) {
 				window.AppModal.hide('#orderPreviewModal');
 			} else if (window.jQuery) {
 				window.jQuery('#orderPreviewModal').modal('hide');
 			}
 			onConfirm();
+		}
+
+		function onEnterConfirm(event) {
+			if (!event) {
+				return;
+			}
+			var isEnter = event.key === 'Enter' || event.code === 'NumpadEnter' || event.keyCode === 13;
+			if (!isEnter) {
+				return;
+			}
+			// Only while Review Order dialog is visible.
+			if (!modal || !(modal.classList.contains('show') || modal.style.display === 'block')) {
+				return;
+			}
+			var target = event.target;
+			var tag = target && target.tagName ? String(target.tagName).toLowerCase() : '';
+			if (tag === 'textarea' || (tag === 'button' && target.id === 'orderPreviewConfirmBtn')) {
+				/* allow native button activate; still confirm below for consistency */
+			}
+			event.preventDefault();
+			event.stopPropagation();
+			runConfirm();
+		}
+
+		confirmBtn.onclick = function (event) {
+			if (event && event.preventDefault) {
+				event.preventDefault();
+			}
+			runConfirm();
 		};
+
+		document.addEventListener('keydown', onEnterConfirm, true);
+
+		if (window.jQuery && modal) {
+			window.jQuery(modal)
+				.off('shown.bs.modal.orderPreviewEnter hidden.bs.modal.orderPreviewEnter')
+				.on('shown.bs.modal.orderPreviewEnter', function () {
+					try {
+						confirmBtn.focus({ preventScroll: true });
+					} catch (errFocus) {
+						try {
+							confirmBtn.focus();
+						} catch (err2) {
+							/* ignore */
+						}
+					}
+				})
+				.on('hidden.bs.modal.orderPreviewEnter', function () {
+					document.removeEventListener('keydown', onEnterConfirm, true);
+					window.jQuery(modal).off('shown.bs.modal.orderPreviewEnter hidden.bs.modal.orderPreviewEnter');
+				});
+		}
+
+		if (window.AppModal) {
+			window.AppModal.show('#orderPreviewModal');
+		} else if (window.jQuery) {
+			window.jQuery('#orderPreviewModal').modal('show');
+		} else {
+			try {
+				confirmBtn.focus();
+			} catch (err) {
+				/* ignore */
+			}
+		}
 	}
 
 	window.orderFormShowPreview = showPreviewModal;

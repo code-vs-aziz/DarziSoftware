@@ -979,7 +979,7 @@ function valid(e, options)
 			<div class="modal-body" id="orderPreviewBody"></div>
 			<div class="modal-footer">
 				<button type="button" class="btn btn-secondary" data-dismiss="modal"><?php echo t('order_preview_edit'); ?></button>
-				<button type="button" class="btn btn-primary" id="orderPreviewConfirmBtn"><?php echo t('order_preview_confirm'); ?></button>
+				<button type="button" class="btn btn-primary" id="orderPreviewConfirmBtn" autofocus><?php echo t('order_preview_confirm'); ?></button>
 			</div>
 		</div>
 	</div>
@@ -1478,7 +1478,7 @@ function take_snapshot() {
 	'lastOrderUrl' => site_url('Order/customer_last_order_lines'),
 	'freshTokenUrl' => site_url('Order/fresh_submit_token'),
 ), JSON_UNESCAPED_UNICODE); ?>;</script>
-<script src="<?php echo base_url('js/order-form-enhancements.js?v=5'); ?>"></script>
+<script src="<?php echo base_url('js/order-form-enhancements.js?v=6'); ?>"></script>
  
 </body>
 
