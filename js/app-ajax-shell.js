@@ -703,71 +703,6 @@
 		replaceContent(html, url, pushHistory);
 	}
 
-	function isAppOffline() {
-		return !!(
-			window.DarziOffline &&
-			window.DarziOffline.connectivity &&
-			typeof window.DarziOffline.connectivity.isOnline === 'function' &&
-			!window.DarziOffline.connectivity.isOnline()
-		);
-	}
-
-	function matchCachedHtml(urlObj) {
-		if (!('caches' in window) || !urlObj) {
-			return Promise.resolve(null);
-		}
-		var candidates = [urlObj.href, urlObj.origin + urlObj.pathname];
-		try {
-			var path = urlObj.pathname;
-			if (/\/transfer\//i.test(path)) {
-				candidates.push(urlObj.origin + path.replace(/\/transfer\//i, '/Transfer/'));
-				candidates.push(urlObj.origin + path.replace(/\/Transfer\//i, '/transfer/'));
-			}
-			if (/order_Status/i.test(path)) {
-				candidates.push(urlObj.origin + path.replace(/order_Status/i, 'order_status'));
-				candidates.push(urlObj.origin + path.replace(/order_status/i, 'order_Status'));
-			}
-		} catch (e) {
-			/* ignore */
-		}
-		function tryNext(i) {
-			if (i >= candidates.length) {
-				return Promise.resolve(null);
-			}
-			return caches.match(candidates[i]).then(function (res) {
-				if (!res) {
-					return tryNext(i + 1);
-				}
-				return res.text().then(function (html) {
-					return html && html.length > 40 ? html : tryNext(i + 1);
-				});
-			});
-		}
-		return tryNext(0);
-	}
-
-	function showOfflineNavFail(urlObj) {
-		loadingActive = false;
-		loadingSoft = false;
-		stopProgressLoop();
-		document.body.classList.remove('app-ajax-loading');
-		document.body.classList.remove('app-ajax-loading--soft');
-		var overlay = el('app-ajax-overlay');
-		if (overlay) {
-			overlay.setAttribute('aria-hidden', 'true');
-		}
-		var msg =
-			'Page not ready offline yet. Stay online a minute and tap Sync Now — pages download automatically.';
-		if (window.DarziOffline && window.DarziOffline.ui && typeof window.DarziOffline.ui.toast === 'function') {
-			window.DarziOffline.ui.toast(msg, 'pending');
-		} else {
-			window.alert(msg);
-		}
-		if (urlObj && urlObj.href) {
-			/* stay on current page — do NOT full-navigate (causes black timeout screen) */
-		}
-	}
-
 	function resolveSoftFlag(options) {
 		if (options && typeof options.soft === 'boolean') {
 			return options.soft;
@@ -788,14 +723,10 @@
 		var soft = resolveSoftFlag(options);
 		setLoading(true, soft);
 
-		var offline = isAppOffline();
-		// Keep page nav snappy — long hangs feel like "stuck Saving".
-		var reqTimeout = offline ? 4000 : 20000;
-
 		activeRequest = $.ajax($.extend({
 			headers: { 'X-Requested-With': 'XMLHttpRequest' },
 			dataType: 'html',
-			timeout: reqTimeout,
+			timeout: 20000,
 			xhr: function () {
 				var xhr = new window.XMLHttpRequest();
 				xhr.addEventListener('progress', function (evt) {
@@ -813,24 +744,12 @@
 			if (status === 'abort') {
 				return;
 			}
-			// Offline / timed out: prefer cached HTML instead of hanging full reload.
-			matchCachedHtml(options.urlObj).then(function (html) {
-				if (html) {
-					handleAjaxResponse(html, options.urlObj, options.pushHistory !== false);
-					setLoading(false);
-					return;
-				}
-				if (offline || status === 'timeout' || status === 'error') {
-					showOfflineNavFail(options.urlObj);
-					return;
-				}
-				loadingActive = false;
-				loadingSoft = false;
-				stopProgressLoop();
-				document.body.classList.remove('app-ajax-loading');
-				document.body.classList.remove('app-ajax-loading--soft');
-				window.location.href = options.fallbackUrl || options.urlObj.href;
-			});
+			loadingActive = false;
+			loadingSoft = false;
+			stopProgressLoop();
+			document.body.classList.remove('app-ajax-loading');
+			document.body.classList.remove('app-ajax-loading--soft');
+			window.location.href = options.fallbackUrl || options.urlObj.href;
 		}).always(function (_xhr, status) {
 			if (status !== 'abort') {
 				setLoading(false);
@@ -846,26 +765,6 @@
 			typeof loadOpts.soft === 'boolean'
 				? loadOpts.soft
 				: isSoftAjaxListPath(url.pathname) && mainContentHasTable();
-		// Offline: serve from Cache API immediately — no 90% hang waiting on network.
-		if (isAppOffline()) {
-			setLoading(true, soft);
-			matchCachedHtml(url).then(function (html) {
-				if (html) {
-					handleAjaxResponse(html, url, pushHistory !== false);
-					setLoading(false);
-					return;
-				}
-				ajaxRequest({
-					url: url.href,
-					method: 'GET',
-					urlObj: url,
-					fallbackUrl: url.href,
-					pushHistory: pushHistory,
-					soft: soft
-				});
-			});
-			return;
-		}
 		ajaxRequest({
 			url: url.href,
 			method: 'GET',
@@ -912,7 +811,7 @@
 		if (hrefAttr.charAt(0) === '#' || link.getAttribute('data-toggle') === 'tab' || link.getAttribute('data-toggle') === 'pill') {
 			return;
 		}
-		// Logout: dedicated offline/bootstrap handler (revoke + clear page cache). Do not steal the click.
+		// Logout: dedicated handler via data-app-logout. Do not steal the click.
 		if (link.getAttribute('data-app-logout') === 'true') {
 			return;
 		}
@@ -1061,8 +960,6 @@
 		back: goBack,
 		reinit: initPlugins,
 		shouldSkipUrl: shouldSkipUrl,
-		matchCachedHtml: matchCachedHtml,
-		isOffline: isAppOffline,
 		isSoftListPath: isSoftAjaxListPath
 	};
 })(window, document);

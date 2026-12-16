@@ -336,13 +336,6 @@ function refreshOrderSubmitToken(done, opts)
 		finish();
 		return;
 	}
-	// Offline: keep whatever token we have (sync path handles queue).
-	if (window.DarziOffline && window.DarziOffline.connectivity &&
-		!window.DarziOffline.connectivity.isOnline())
-	{
-		finish();
-		return;
-	}
 	var maxWait = typeof opts.maxWaitMs === 'number' ? opts.maxWaitMs : 1200;
 	var timer = window.setTimeout(finish, maxWait);
 	window.fetch(url, {

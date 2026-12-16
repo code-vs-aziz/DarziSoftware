@@ -61,7 +61,7 @@ async function waitUntilUp(maxMs = 20000) {
   const started = Date.now();
   while (Date.now() - started < maxMs) {
     // Any response from PHP built-in server means it's listening
-    const ok = await probe(`http://${HOST}:${PORT}/offline-app.html`);
+    const ok = await probe(`http://${HOST}:${PORT}/index.php/Login`);
     if (ok) return true;
     await new Promise((r) => setTimeout(r, 400));
   }

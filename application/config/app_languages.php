@@ -58,5 +58,4 @@ $config['app_lang_files'] = array(
 	'print',
 	'js',
 	'notification',
-	'offline',
 );

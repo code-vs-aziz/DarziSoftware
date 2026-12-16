@@ -265,7 +265,6 @@ $erp_bottom_items = array_slice($erp_bottom_items, 0, 4);
 				><?php echo ui_icon('arrow-left'); ?></button>
 				<h1 class="dz-topbar-mobile__title"><?php echo esc_html($erp_page_title); ?></h1>
 				<div class="dz-topbar-mobile__actions">
-					<?php $this->load->view('partials/offline_status_chip', array('offline_indicator_variant' => 'mobile')); ?>
 					<?php $this->load->view('partials/bridge_status_chip', array('bridge_indicator_variant' => 'mobile')); ?>
 					<?php $this->load->view('partials/language_switcher', array('switcher_wrap_class' => 'dz-topbar-mobile__lang')); ?>
 					<a href="<?php echo site_url('Login/logout'); ?>" class="dz-topbar-mobile__logout" title="<?php echo esc_html(t('app_sign_out')); ?>" data-no-ajax="true" data-app-logout="true"><?php echo ui_icon('sign-out-alt'); ?></a>
@@ -339,7 +338,6 @@ $erp_bottom_items = array_slice($erp_bottom_items, 0, 4);
 				<?php } ?>
 			</div>
 			<div class="dz-topbar__tools">
-				<?php $this->load->view('partials/offline_status_chip', array('offline_indicator_variant' => 'desktop')); ?>
 				<?php $this->load->view('partials/bridge_status_chip', array('bridge_indicator_variant' => 'desktop')); ?>
 				<?php $this->load->view('partials/language_switcher', array('switcher_wrap_class' => 'dz-topbar__lang')); ?>
 				<?php if ($erp_user) { ?>
@@ -361,12 +359,5 @@ $erp_bottom_items = array_slice($erp_bottom_items, 0, 4);
 				<?php echo esc_html(t('app_software_powered_by')); ?>
 				<a href="https://wa.me/923060407042" target="_blank" rel="noopener noreferrer" class="erp-global-footer__name"><?php echo esc_html(t('app_powered_by_name')); ?></a>
 			</p>
-			<div id="dz-offline-progress" class="dz-offline-progress" role="status" hidden>
-				<div class="dz-offline-progress__track"><div class="dz-offline-progress__fill" data-offline-fill></div></div>
-				<div class="dz-offline-progress__row">
-					<span class="dz-offline-progress__text" data-offline-progress-text></span>
-					<span class="dz-offline-progress__meta" data-offline-progress-meta></span>
-				</div>
-			</div>
 		</div>
 	</footer>

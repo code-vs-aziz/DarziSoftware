@@ -45,10 +45,6 @@
 	}
 
 	function toast(msg, kind) {
-		if (window.DarziOffline && window.DarziOffline.ui && typeof window.DarziOffline.ui.toast === 'function') {
-			window.DarziOffline.ui.toast(msg, kind || 'ok');
-			return;
-		}
 		if (window.AppToast && typeof window.AppToast.show === 'function') {
 			window.AppToast.show(msg);
 			return;

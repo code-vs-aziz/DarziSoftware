@@ -81,8 +81,7 @@ class Rbac_auth
       return TRUE;
     }
     // Public website JSON API uses customer Bearer tokens (see Api_Controller).
-    // erp_sync uses session or staff sync Bearer token (see api/Erp_sync.php).
-    if ($class === 'auth' || $class === 'measurements' || $class === 'content' || $class === 'shop' || $class === 'erp_sync')
+    if ($class === 'auth' || $class === 'measurements' || $class === 'content' || $class === 'shop')
     {
       $directory = strtolower((string) $this->CI->router->directory);
       if ($directory === 'api/' || $directory === 'api')
