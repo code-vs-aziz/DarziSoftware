@@ -83,7 +83,6 @@ else
     <link href="<?php echo base_url(); ?>css/dz-responsive.css?v=6" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/dz-mobile-app.css?v=6" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/app-ajax-loader.css?v=3" rel="stylesheet" media="all">
-    <link href="<?php echo base_url(); ?>css/offline-erp.css?v=8" rel="stylesheet" media="all">
     <link href="<?php echo base_url(); ?>css/dz-date-picker.css?v=1" rel="stylesheet" media="all">
 <?php if (!$erp_light_page) { ?>
 	<script type="text/javascript" src="<?php echo base_url(); ?>/js/select2.full.js"></script>
@@ -120,59 +119,30 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=2"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=30"></script>
-	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=1"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=31"></script>
+	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
-	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=6"></script>
+	<script src="<?php echo base_url(); ?>js/order-status-deliver.js?v=7"></script>
 	<script src="<?php echo base_url(); ?>js/config-predefined.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=16"></script>
+	<script src="<?php echo base_url(); ?>js/transfer-bulk-table.js?v=17"></script>
 	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=4"></script>
 <?php } ?>
 	<script src="<?php echo base_url(); ?>js/dz-open-nav.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=39"></script>
+	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=40"></script>
 	<script src="<?php echo base_url(); ?>js/dz-responsive-shell.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/dz-date-picker.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/app-notifications.js?v=3"></script>
 	<script>window.APP_LANG = <?php echo json_encode(app_lang_js_strings(), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/bridge-status-indicator.js?v=4"></script>
-	<?php
-	// Reliable offline: same ERP UI + IndexedDB queue. Safe SW never intercepts POST.
-	$offline_desk_enabled = function_exists('dz_env_bool') ? dz_env_bool('OFFLINE_DESK_ENABLED', TRUE) : TRUE;
-	?>
-	<?php if ($offline_desk_enabled && $this->session->userdata('user')) { ?>
+	<script src="<?php echo base_url(); ?>js/app-data-store.js?v=1"></script>
+	<script src="<?php echo base_url(); ?>js/online-cleanup.js?v=1"></script>
+	<?php if ($this->session->userdata('user')) { ?>
 	<script>
-	window.DARZI_OFFLINE_CFG = <?php echo json_encode(array(
-		'enabled' => TRUE,
-		'apiBase' => site_url('api/erp_sync'),
-		'healthUrl' => site_url('api/erp_sync/health'),
-		'swUrl' => base_url('sw.js?v=42'),
-		'swScope' => base_url(),
-		'homeUrl' => site_url('Welcome'),
-		'loginUrl' => site_url('Login'),
-		'offlineAppUrl' => base_url('offline-app.html'),
-		'customerUrl' => site_url('Customer'),
-		'measurementUrl' => site_url('Measurement'),
-		'orderAddUrl' => site_url('Order/order_add1'),
-		'cashUrl' => site_url('Cash'),
-		'deliveryUrl' => site_url('Order/order_issue'),
-		'transferUrl' => site_url('Transfer'),
-		'deviceLabel' => (string) $this->session->userdata('user'),
-	), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES); ?>;
+	if (window.AppDataStore && typeof window.AppDataStore.setUser === 'function') {
+		window.AppDataStore.setUser(<?php echo json_encode((string) $this->session->userdata('user'), JSON_UNESCAPED_UNICODE); ?>);
+	}
 	</script>
-	<script src="<?php echo base_url(); ?>js/offline/db.js?v=7"></script>
-	<script src="<?php echo base_url(); ?>js/offline/connectivity.js?v=6"></script>
-	<script src="<?php echo base_url(); ?>js/offline/sync-engine.js?v=11"></script>
-	<script src="<?php echo base_url(); ?>js/offline/search.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/lists.js?v=13"></script>
-	<script src="<?php echo base_url(); ?>js/offline/nav.js?v=3"></script>
-	<script src="<?php echo base_url(); ?>js/offline/forms.js?v=12"></script>
-	<script src="<?php echo base_url(); ?>js/offline/prefetch.js?v=5"></script>
-	<script src="<?php echo base_url(); ?>js/offline/desk-ops.js?v=8"></script>
-	<script src="<?php echo base_url(); ?>js/offline/ui.js?v=18"></script>
-	<script src="<?php echo base_url(); ?>js/offline/bootstrap.js?v=20"></script>
-	<?php } elseif ( ! $offline_desk_enabled) { ?>
-	<script src="<?php echo base_url(); ?>js/offline-kill.js?v=2"></script>
 	<?php } ?>
 	<?php $this->load->view('partials/csrf_bootstrap'); ?>
 	<?php $this->load->view('partials/notify_flash'); ?>

@@ -81,21 +81,6 @@
 		$table.removeAttr('role').removeAttr('aria-describedby');
 	}
 
-	function fillClientRows(rows) {
-		var dt = getTransferBulkDataTable();
-		if (!dt) {
-			return false;
-		}
-		try {
-			dt.clear();
-			dt.rows.add(rows || []);
-			dt.draw(false);
-			return true;
-		} catch (e) {
-			return false;
-		}
-	}
-
 	window.initTransferBulkTable = function () {
 		var $table = transferBulkTableEl();
 		if (!$table.length || !$.fn.DataTable) {
@@ -124,15 +109,6 @@
 			retrieve: true
 		};
 
-		// Only use IndexedDB when explicitly offline — "checking" must hit live SSP
-		// or transferred rows stay on screen until a manual refresh.
-		var connState =
-			window.DarziOffline &&
-			window.DarziOffline.connectivity &&
-			typeof window.DarziOffline.connectivity.getState === 'function'
-				? window.DarziOffline.connectivity.getState()
-				: null;
-		var offline = !!(connState && connState.status === 'offline');
 		var dept = String($table.attr('data-dept') || '').toUpperCase();
 
 		function finishInit(extraOpts) {
@@ -192,38 +168,38 @@
 					if (mySeq !== initSeq || textStatus === 'abort') {
 						return;
 					}
-					// Keep painted rows when online — do not destroy into empty client table.
-					if (!offline) {
-						return;
-					}
-					if (
-						window.DarziOffline &&
-						window.DarziOffline.lists &&
-						typeof window.DarziOffline.lists.transferRows === 'function'
-					) {
-						window.DarziOffline.lists.transferRows(dept).then(function (rows) {
-							if (mySeq !== initSeq) {
-								return;
-							}
-							finishInit({
-								serverSide: false,
-								processing: false,
-								data: rows || []
-							});
-						});
-					}
+					// Keep painted rows — do not destroy into empty client table.
+					return;
 				}
 			};
+		}
+
+		function applyTransferDomFilter(raw) {
+			var q = String(raw || '')
+				.replace(/^\s+|\s+$/g, '')
+				.toLowerCase();
+			$table.find('tbody tr').each(function () {
+				if (!q) {
+					this.style.display = '';
+					return;
+				}
+				var text = String(this.textContent || '')
+					.replace(/\s+/g, ' ')
+					.toLowerCase();
+				this.style.display = text.indexOf(q) !== -1 ? '' : 'none';
+			});
 		}
 
 		function startSsp() {
 			dtOptions.processing = false;
 			dtOptions.serverSide = true;
+			dtOptions.searchDelay = 0;
 			dtOptions.ajax = sspAjaxOpts();
 			var dt = finishInit();
 			if (dt && $table && $table.length) {
 				var $filter = $table.closest('.dataTables_wrapper').find('.dataTables_filter input');
 				$filter.attr('type', 'text');
+				$filter.attr('placeholder', 'Search order, phone, name…');
 				$table.off('search.dt.DT');
 				$table
 					.off('preXhr.dt.tbRefresh xhr.dt.tbRefresh')
@@ -234,7 +210,30 @@
 						$table.closest('.dataTables_wrapper').removeClass('dz-table-refreshing');
 						$table.parent().removeClass('dz-table-refreshing');
 						$table.closest('section, .card-body').removeClass('dz-table-refreshing');
+						$table.find('tbody tr').each(function () {
+							this.style.display = '';
+						});
 					});
+				var tbSearchTimer = null;
+				var tbLastSent = null;
+				$filter.off('input.tbLiveSearch').on('input.tbLiveSearch', function () {
+					var raw = String($(this).val() || '').replace(/^\s+|\s+$/g, '');
+					applyTransferDomFilter(raw);
+					clearTimeout(tbSearchTimer);
+					tbSearchTimer = window.setTimeout(function () {
+						if (!$.fn.DataTable.isDataTable($table[0])) {
+							return;
+						}
+						if (tbLastSent === raw) {
+							return;
+						}
+						tbLastSent = raw;
+						$table.find('tbody tr').each(function () {
+							this.style.display = '';
+						});
+						dt.search(raw).draw(false);
+					}, raw.length <= 1 ? 180 : 140);
+				});
 			}
 		}
 
@@ -244,52 +243,13 @@
 				var canOrder = i >= firstDataCol && i < actionColStart;
 				dtOptions.columns.push({ data: i, orderable: canOrder });
 			}
-			if (
-				offline &&
-				window.DarziOffline &&
-				window.DarziOffline.lists &&
-				typeof window.DarziOffline.lists.transferRows === 'function'
-			) {
-				finishInit({
-					serverSide: false,
-					processing: true,
-					data: []
-				});
-				window.DarziOffline.lists.transferRows(dept).then(function (rows) {
-					if (mySeq !== initSeq) {
-						return;
-					}
-					if (!fillClientRows(rows || [])) {
-						finishInit({
-							serverSide: false,
-							processing: false,
-							data: rows || []
-						});
-					}
-				});
-				return;
-			}
-			// Online: one SSP table only — never cache-paint then destroy (list flicker).
+			// One SSP table only — never cache-paint then destroy (list flicker).
 			startSsp();
 			return;
 		}
 
 		finishInit();
 	};
-
-	function refreshOfflineListsQuiet() {
-		if (
-			window.DarziOffline &&
-			window.DarziOffline.lists &&
-			typeof window.DarziOffline.lists.warm === 'function' &&
-			window.DarziOffline.connectivity &&
-			window.DarziOffline.connectivity.isOnline()
-		) {
-			window.DarziOffline.lists.warm(true).catch(function () {
-				/* quiet */
-			});
-		}
-	}
 
 	function bindTransferBulkHandlers() {
 		$(document)
@@ -348,48 +308,10 @@
 			});
 	}
 
-	var statusBound = false;
-	function bindConnectivityReinit() {
-		if (statusBound) {
-			return;
-		}
-		if (!window.DarziOffline || !window.DarziOffline.connectivity || !window.DarziOffline.connectivity.onChange) {
-			return;
-		}
-		statusBound = true;
-		var last = '';
-		window.DarziOffline.connectivity.onChange(function (st) {
-			var next = st && st.status ? st.status : '';
-			if (last === 'offline' && next === 'online' && transferBulkTableEl().length) {
-				var $t = transferBulkTableEl();
-				if ($.fn.DataTable && $.fn.DataTable.isDataTable($t[0])) {
-					try {
-						$t.DataTable().ajax.reload(null, false);
-					} catch (eReload) {
-						window.initTransferBulkTable();
-					}
-				} else {
-					window.initTransferBulkTable();
-				}
-				refreshOfflineListsQuiet();
-			}
-			last = next;
-		});
-	}
-
 	$(function () {
 		bindTransferBulkHandlers();
-		bindConnectivityReinit();
-		// After transfer/return success, refresh lists so offline cache matches server.
-		if (document.querySelector('[data-flash-once], .alert-success')) {
-			refreshOfflineListsQuiet();
-		}
 	});
 	$(document).on('app:ajax-loaded', function () {
 		bindTransferBulkHandlers();
-		bindConnectivityReinit();
-		if (document.querySelector('[data-flash-once], .alert-success')) {
-			refreshOfflineListsQuiet();
-		}
 	});
 })(window, window.jQuery);

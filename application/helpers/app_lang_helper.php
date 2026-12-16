@@ -297,69 +297,12 @@ if ( ! function_exists('app_lang_js_strings'))
 			'report_voice_no_mic',
 			'report_voice_mic_error',
 			'report_voice_ollama_on',
-			'offline_chip_online',
-			'offline_chip_offline',
-			'offline_chip_pending',
-			'offline_chip_syncing',
-			'offline_chip_synced',
-			'offline_chip_failed',
-			'offline_chip_checking',
-			'offline_sync_now',
-			'offline_banner_offline',
-			'offline_banner_online',
-			'offline_banner_pending',
-			'offline_banner_failed',
-			'offline_saved_pending',
-			'offline_online_only',
-			'offline_whatsapp_online_only',
-			'offline_report_cached_only',
-			'offline_form_unsupported',
-			'offline_save_failed',
-			'offline_sync_complete',
-			'offline_sync_failed',
-			'offline_sync_orders',
-			'offline_sync_customers',
-			'offline_sync_cash',
-			'offline_sync_deliveries',
-			'offline_sync_transfers',
-			'offline_sync_conflicts',
-			'offline_last_synced',
-			'offline_sync_status',
-			'offline_pending_count',
-			'offline_ready_yes',
-			'offline_ready_stale',
-			'offline_ready_no',
-			'offline_chip_ready',
-			'offline_chip_stale',
-			'offline_chip_no_data',
-			'offline_chip_caching',
-			'offline_cached_customers',
-			'offline_cached_measurements',
-			'offline_cached_orders',
-			'offline_pages_cached',
-			'offline_refresh_data',
-			'offline_never_synced',
-			'offline_age_just_now',
-			'offline_age_min',
-			'offline_age_hr',
-			'offline_prepare_working',
-			'offline_prepare_ready',
-			'offline_prepare_failed',
-			'offline_prepare_missing',
 		);
 
 		$out = array();
 		foreach ($keys as $key)
 		{
-			// Prefer dedicated offline_* / js_* keys; fall back gracefully.
-			if (strpos($key, 'offline_') === 0)
-			{
-				$out[$key] = t($key);
-			}
-			else
-			{
-				$out[$key] = t('js_'.$key);
-			}
+			$out[$key] = t('js_'.$key);
 		}
 
 		$out['app_confirm'] = t('app_confirm');

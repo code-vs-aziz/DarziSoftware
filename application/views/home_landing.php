@@ -96,14 +96,6 @@ $customer_add_url = site_url('Customer/Customer_add');
 
 		function go(url) {
 			if (!url) return;
-			// Offline: open measurement/order from cache/template (no full reload → Welcome).
-			var offlineNow = window.DarziOffline &&
-				window.DarziOffline.connectivity &&
-				!window.DarziOffline.connectivity.isOnline();
-			if (offlineNow && window.DarziOffline.nav && typeof window.DarziOffline.nav.open === 'function') {
-				window.DarziOffline.nav.open(url);
-				return;
-			}
 			// Measurement / add flows are full-page in the shell — avoid AJAX race.
 			if (window.AppAjaxShell && typeof window.AppAjaxShell.shouldSkipUrl === 'function') {
 				try {
@@ -305,10 +297,49 @@ $customer_add_url = site_url('Customer/Customer_add');
 			try { box.scrollTop = 0; } catch (errScroll) { /* ignore */ }
 		}
 
+		function normalizeSuggestRows(rows) {
+			var out = rows || [];
+			for (var i = 0; i < out.length; i++) {
+				out[i].url = measurementUrl(out[i]);
+				out[i].name = out[i].name || ('#' + out[i].code);
+			}
+			return out;
+		}
+
+		function filterCachedSuggest(q) {
+			if (!window.AppDataStore || typeof window.AppDataStore.get !== 'function') {
+				return null;
+			}
+			var cached = window.AppDataStore.get('home_suggest:last', 120000);
+			if (!cached || !cached.rows || !cached.rows.length || !cached.q) {
+				return null;
+			}
+			var prev = String(cached.q || '').toLowerCase();
+			var next = String(q || '').toLowerCase();
+			if (!next || next.indexOf(prev) !== 0) {
+				return null;
+			}
+			return window.AppDataStore.filterRows(cached.rows, next, ['name', 'phone', 'naap', 'code']);
+		}
+
 		function fetchSuggest(q) {
 			if (submitting) return;
-			if (q.length < 2) {
+			if (!q) {
 				hideSuggest();
+				return;
+			}
+
+			// Instant local refine against the last server result set (from first character).
+			var localRows = filterCachedSuggest(q);
+			if (localRows) {
+				render(localRows);
+			}
+
+			// Server suggest requires >= 2 chars (Customer::search_suggest).
+			if (q.length < 2) {
+				if (!localRows) {
+					hideSuggest();
+				}
 				return;
 			}
 			if (q === lastQ) return;
@@ -322,27 +353,22 @@ $customer_add_url = site_url('Customer/Customer_add');
 				if (xhr.readyState !== 4) return;
 				if (myReq !== reqId || submitting) return;
 				if (xhr.status !== 200) {
-					hideSuggest();
+					if (!localRows) {
+						hideSuggest();
+					}
 					return;
 				}
 				try {
 					var data = JSON.parse(xhr.responseText);
-					var rows = (data && data.results) ? data.results : [];
-					for (var i = 0; i < rows.length; i++) {
-						rows[i].url = measurementUrl(rows[i]);
-						rows[i].name = rows[i].name || ('#' + rows[i].code);
-					}
+					var rows = normalizeSuggestRows((data && data.results) ? data.results : []);
 					render(rows);
-					// Online: quietly cache these measurement pages for offline order-taking.
-					if (window.DarziOffline && window.DarziOffline.nav && window.DarziOffline.nav.warmUrls) {
-						var warm = [];
-						for (var w = 0; w < rows.length; w++) {
-							if (rows[w].url) warm.push(rows[w].url);
-						}
-						window.DarziOffline.nav.warmUrls(warm);
+					if (window.AppDataStore && typeof window.AppDataStore.set === 'function') {
+						window.AppDataStore.set('home_suggest:last', { q: q, rows: rows }, { source: 'search_suggest' });
 					}
 				} catch (e) {
-					hideSuggest();
+					if (!localRows) {
+						hideSuggest();
+					}
 				}
 			};
 			xhr.send();
@@ -365,18 +391,31 @@ $customer_add_url = site_url('Customer/Customer_add');
 			// Reading synchronously can capture English letters and abort/skip suggest.
 			input.addEventListener('input', function () {
 				if (submitting) return;
+				var qNow = String(input.value || '').replace(/^\s+|\s+$/g, '');
+				syncAddLink(qNow);
+				if (!qNow) {
+					clearTimeout(timer);
+					lastQ = '';
+					hideSuggest();
+					return;
+				}
+				// Instant local filter from the first character when cache is warm.
+				var localRows = filterCachedSuggest(qNow);
+				if (localRows) {
+					render(localRows);
+				}
 				clearTimeout(timer);
 				timer = setTimeout(function () {
 					if (submitting) return;
 					var q = String(input.value || '').replace(/^\s+|\s+$/g, '');
 					syncAddLink(q);
-					if (q.length < 2) {
+					if (!q) {
 						lastQ = '';
 						hideSuggest();
 						return;
 					}
 					fetchSuggest(q);
-				}, 180);
+				}, localRows ? 220 : 120);
 			});
 			input.addEventListener('keydown', function (e) {
 				if (e.key === 'Escape') {

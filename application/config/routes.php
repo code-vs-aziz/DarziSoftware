@@ -73,19 +73,3 @@ $route['api/shop/products'] = 'api/shop/products';
 $route['api/shop/product/(:any)'] = 'api/shop/product/$1';
 $route['api/shop/checkout'] = 'api/shop/checkout';
 $route['api/shop/order/(:any)'] = 'api/shop/order/$1';
-
-/*
-|--------------------------------------------------------------------------
-| Staff offline-first sync API
-|--------------------------------------------------------------------------
-*/
-$route['api/erp_sync/health'] = 'api/erp_sync/health';
-$route['api/erp_sync/capabilities'] = 'api/erp_sync/capabilities';
-$route['api/erp_sync/issue_token'] = 'api/erp_sync/issue_token';
-$route['api/erp_sync/revoke_token'] = 'api/erp_sync/revoke_token';
-$route['api/erp_sync/bootstrap'] = 'api/erp_sync/bootstrap';
-$route['api/erp_sync/pull'] = 'api/erp_sync/pull';
-$route['api/erp_sync/push'] = 'api/erp_sync/push';
-$route['api/erp_sync/lists'] = 'api/erp_sync/lists';
-$route['api/erp_sync/resolve_conflict'] = 'api/erp_sync/resolve_conflict';
-$route['api/erp_sync/schema_status'] = 'api/erp_sync/schema_status';

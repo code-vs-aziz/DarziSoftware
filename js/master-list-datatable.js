@@ -20,6 +20,7 @@
 				pageLength: 10,
 				lengthChange: true,
 				searching: true,
+				searchDelay: 0,
 				info: true
 			});
 		});

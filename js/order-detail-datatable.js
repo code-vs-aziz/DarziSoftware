@@ -41,14 +41,6 @@
 		$table.removeAttr('role').removeAttr('aria-describedby');
 	}
 
-	function isOfflineNow() {
-		return (
-			window.DarziOffline &&
-			window.DarziOffline.connectivity &&
-			!window.DarziOffline.connectivity.isOnline()
-		);
-	}
-
 	/**
 	 * Universal lookup query → dt_q (order # / naap / phone / name / employee).
 	 */
@@ -58,7 +50,8 @@
 			return null;
 		}
 		var digits = raw.replace(/\D/g, '');
-		// Digits: start lookup after 2 chars (order/naap/phone partial).
+		// Digits: server expand after 2 chars (order/naap/phone partial).
+		// Local dt.search already filters from the first character.
 		if (digits.length >= 2 && digits.length === raw.replace(/\s+/g, '').length) {
 			return { field: 'dt_q', value: digits };
 		}
@@ -66,6 +59,34 @@
 			return { field: 'dt_q', value: raw };
 		}
 		return null;
+	}
+
+	function applyInstantDomFilter($table, raw) {
+		if (!$table || !$table.length) {
+			return;
+		}
+		var q = String(raw || '')
+			.replace(/^\s+|\s+$/g, '')
+			.toLowerCase();
+		$table.find('tbody tr').each(function () {
+			if (!q) {
+				this.style.display = '';
+				return;
+			}
+			var text = String(this.textContent || '')
+				.replace(/\s+/g, ' ')
+				.toLowerCase();
+			this.style.display = text.indexOf(q) !== -1 ? '' : 'none';
+		});
+	}
+
+	function clearInstantDomFilter($table) {
+		if (!$table || !$table.length) {
+			return;
+		}
+		$table.find('tbody tr').each(function () {
+			this.style.display = '';
+		});
 	}
 
 	function restoreFilterCaret(el, start, end) {
@@ -151,7 +172,7 @@
 	/**
 	 * Bind real-time client filter + optional server dt_q lookup.
 	 * Local filter always runs first. Server lookup only when:
-	 *   - local matches === 0 (and expandFromCache also found nothing), OR
+	 *   - local matches === 0, OR
 	 *   - user presses Enter (always expands beyond local page).
 	 * Navigations use AppAjaxShell soft load — not window.location.href.
 	 */
@@ -164,8 +185,6 @@
 		var formSelector = opts.formSelector || '';
 		var buildLookupUrl = opts.buildLookupUrl;
 		var buildClearUrl = opts.buildClearUrl;
-		var offlineLookup = opts.offlineLookup;
-		var expandFromCache = opts.expandFromCache;
 		if (!dt || !$filter || !$filter.length) {
 			return;
 		}
@@ -174,7 +193,6 @@
 
 		var suppressInput = false;
 		var lookupTimer = null;
-		var lookupSeq = 0;
 
 		function sameAsCurrentSeed(lookup) {
 			if (!seed || !lookup) {
@@ -205,58 +223,19 @@
 			return dt.rows({ search: 'applied' }).count();
 		}
 
-		function goLookup(lookup, optsGo) {
-			optsGo = optsGo || {};
+		function goLookup(lookup) {
 			if (!lookup) {
 				return;
 			}
-			if (isOfflineNow()) {
-				if (typeof offlineLookup === 'function') {
-					offlineLookup(lookup);
-				}
-				return;
-			}
-
 			var url = typeof buildLookupUrl === 'function' ? buildLookupUrl(lookup) : null;
 			if (!url) {
 				return;
 			}
-
-			// Prefer IndexedDB expansion before a soft server round-trip.
-			if (!optsGo.skipCache && typeof expandFromCache === 'function') {
-				var mySeq = ++lookupSeq;
-				markTableRefreshing($table, true);
-				Promise.resolve(expandFromCache(lookup))
-					.then(function (found) {
-						if (mySeq !== lookupSeq) {
-							return;
-						}
-						if (found) {
-							// Cache already painted matches — do NOT soft-navigate
-							// (that blanked the table and reloaded the whole shell).
-							markTableRefreshing($table, false);
-							return;
-						}
-						softNavigate(url);
-					})
-					.catch(function () {
-						if (mySeq !== lookupSeq) {
-							return;
-						}
-						softNavigate(url);
-					});
-				return;
-			}
-
 			markTableRefreshing($table, true);
 			softNavigate(url);
 		}
 
 		function goClear() {
-			if (isOfflineNow()) {
-				applyClientSearch('');
-				return;
-			}
 			// Only soft-navigate clear when leaving a server-seeded lookup.
 			if (seed && typeof buildClearUrl === 'function') {
 				var clearUrl = buildClearUrl();
@@ -304,7 +283,7 @@
 			}
 			e.preventDefault();
 			clearTimeout(lookupTimer);
-			// Enter always expands beyond the local page (cache → soft server).
+			// Enter always expands beyond the local page via soft server navigate.
 			runLookupFromInput(String($(this).val() || '').replace(/^\s+|\s+$/g, ''), true);
 		});
 
@@ -323,11 +302,10 @@
 			if (!lookup || sameAsCurrentSeed(lookup)) {
 				return;
 			}
-			// Local-first: only hit server/cache expand when visible rows have no match.
+			// Local-first: only hit server when visible rows have no match.
 			if (localCount > 0) {
 				return;
 			}
-			var delay = isOfflineNow() ? 60 : 100;
 			lookupTimer = window.setTimeout(function () {
 				var latest = String($filter.val() || '').replace(/^\s+|\s+$/g, '');
 				var latestLookup = isUniversalLookupQuery(latest);
@@ -339,7 +317,7 @@
 					return;
 				}
 				goLookup(latestLookup);
-			}, delay);
+			}, 100);
 		});
 
 		// Keep hidden dt_q in sync when present (date/status form submit).
@@ -541,16 +519,6 @@
 			$table: $table,
 			seed: seed,
 			formSelector: formSelector,
-			expandFromCache: function (lookup) {
-				if (
-					!window.DarziOffline ||
-					!window.DarziOffline.lists ||
-					typeof window.DarziOffline.lists.expandReadyFromCache !== 'function'
-				) {
-					return Promise.resolve(false);
-				}
-				return window.DarziOffline.lists.expandReadyFromCache(lookup.value);
-			},
 			buildLookupUrl: function (lookup) {
 				var params = new URLSearchParams();
 				params.set('dt_q', lookup.value);
@@ -620,24 +588,6 @@
 		return out;
 	}
 
-	function osCacheRowsToDtData(rows) {
-		return (rows || []).map(function (r) {
-			var status = String((r && r.status_label) || (r && r.stage) || '');
-			return [
-				String((r && r.order_display) || (r && r.order_no) || ''),
-				String((r && r.emp_name) || ''),
-				String((r && r.entry_date) || ''),
-				String((r && r.return_date) || ''),
-				String((r && r.phone) || ''),
-				String((r && r.customer) || ''),
-				String((r && r.naap_no) || ''),
-				String((r && r.remarks) || ''),
-				status,
-				''
-			];
-		});
-	}
-
 	window.initOrderListDataTable = function () {
 		var $table = $('table#example[data-order-list-table]');
 		if (!$table.length || !$.fn.DataTable) {
@@ -670,7 +620,6 @@
 		}
 		var sspUrl = String($table.attr('data-ssp-url') || '');
 		var useSsp = String($table.attr('data-ssp')) === '1' && sspUrl !== '';
-		var offline = isOfflineNow();
 
 		function finishClient(dtOpts) {
 			if (mySeq !== orderListInitSeq) {
@@ -705,39 +654,6 @@
 				$table: $table,
 				seed: viaDt ? seed : seed,
 				formSelector: '#os-status-filter-form',
-				offlineLookup: function (lookup) {
-					if (
-						window.DarziOffline &&
-						window.DarziOffline.lists &&
-						typeof window.DarziOffline.lists.applyOrderStatusFilters === 'function'
-					) {
-						window.DarziOffline.lists.applyOrderStatusFilters(
-							orderStatusScope(),
-							{
-								customer_name: '',
-								order_no: '',
-								naap_no: '',
-								mobile_no: '',
-								stage: '',
-								dt_q: lookup.value
-							},
-							{ keepSearch: String(lookup.value || '') }
-						);
-					}
-				},
-				expandFromCache: function (lookup) {
-					if (
-						!window.DarziOffline ||
-						!window.DarziOffline.lists ||
-						typeof window.DarziOffline.lists.expandOrderStatusFromCache !== 'function'
-					) {
-						return Promise.resolve(false);
-					}
-					return window.DarziOffline.lists.expandOrderStatusFromCache(
-						orderStatusScope(),
-						lookup.value
-					);
-				},
 				buildLookupUrl: function (lookup) {
 					var params = new URLSearchParams();
 					params.set('scope', orderStatusScope());
@@ -810,37 +726,29 @@
 					},
 					dataSrc: function (json) {
 						markTableRefreshing($table, false);
-						return (json && json.data) || [];
+						var rows = (json && json.data) || [];
+						if (window.AppDataStore && typeof window.AppDataStore.set === 'function') {
+							var f = osReadFormFilters();
+							window.AppDataStore.set(
+								'order_status:' + f.scope + ':' + (f.stage || ''),
+								rows,
+								{ source: 'ssp' }
+							);
+						}
+						return rows;
 					},
 					error: function (_xhr, textStatus) {
 						markTableRefreshing($table, false);
 						if (mySeq !== orderListInitSeq || textStatus === 'abort') {
 							return;
 						}
-						// Online: keep current rows — do not destroy into empty client table.
-						if (!isOfflineNow()) {
-							return;
-						}
-						if (
-							window.DarziOffline &&
-							window.DarziOffline.lists &&
-							typeof window.DarziOffline.lists.orderStatusRows === 'function'
-						) {
-							window.DarziOffline.lists.orderStatusRows(orderStatusScope()).then(function (rows) {
-								if (mySeq !== orderListInitSeq) {
-									return;
-								}
-								finishClient({
-									serverSide: false,
-									processing: false,
-									data: osCacheRowsToDtData(rows)
-								});
-							});
-						}
+						// Keep current rows — do not destroy into empty client table.
+						return;
 					}
 				},
 				drawCallback: function () {
 					markTableRefreshing($table, false);
+					clearInstantDomFilter($table);
 				}
 			});
 			$table.off('search.dt.DT');
@@ -885,12 +793,15 @@
 				if ($hidden.length) {
 					$hidden.val(raw);
 				}
+				// Instant local filter of currently loaded rows from the first character.
+				applyInstantDomFilter($table, raw);
 				clearTimeout(sspSearchTimer);
 				var searchSeq = ++sspSearchSeq;
 				var digits = raw.replace(/\D/g, '');
 				var digitLen = digits.length;
 				var looksPhone = digitLen >= 3 && (digits.charAt(0) === '0' || digitLen >= 7);
-				var delay = looksPhone ? 280 : digitLen >= 3 || raw.length >= 3 ? 160 : 220;
+				// Debounce server SSP only — local filter already painted.
+				var delay = looksPhone ? 260 : digitLen >= 2 || raw.length >= 2 ? 140 : 180;
 				sspSearchTimer = window.setTimeout(function () {
 					if (searchSeq !== sspSearchSeq) {
 						return;
@@ -902,6 +813,7 @@
 						return;
 					}
 					sspLastSent = raw;
+					clearInstantDomFilter($table);
 					dt.search(raw).draw(false);
 				}, delay);
 			});
@@ -919,48 +831,8 @@
 			return dt;
 		}
 
-		if (useSsp && offline) {
-			if (
-				window.DarziOffline &&
-				window.DarziOffline.lists &&
-				typeof window.DarziOffline.lists.orderStatusRows === 'function'
-			) {
-				window.DarziOffline.lists.orderStatusRows(orderStatusScope()).then(function (rows) {
-					if (mySeq !== orderListInitSeq) {
-						return;
-					}
-					var q = String(seed || '').toLowerCase();
-					var filtered = rows || [];
-					if (q) {
-						filtered = filtered.filter(function (r) {
-							var blob = [
-								r.order_no,
-								r.order_display,
-								r.phone,
-								r.customer,
-								r.naap_no,
-								r.emp_name,
-								r.status_label
-							]
-								.join(' ')
-								.toLowerCase();
-							return blob.indexOf(q) !== -1;
-						});
-					}
-					finishClient({
-						serverSide: false,
-						processing: false,
-						data: osCacheRowsToDtData(filtered)
-					});
-				});
-				return;
-			}
-			finishClient({ data: [] });
-			return;
-		}
-
-		if (useSsp && !offline) {
-			// Online: start SSP once. Do not paint IndexedDB then destroy/rebuild —
+		if (useSsp) {
+			// Start SSP once. Do not paint cache then destroy/rebuild —
 			// that race (plus ajax double-init) duplicated Order # cells/rows until hard refresh.
 			startSsp(seed || '');
 			return;
