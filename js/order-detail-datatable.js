@@ -797,11 +797,8 @@
 				applyInstantDomFilter($table, raw);
 				clearTimeout(sspSearchTimer);
 				var searchSeq = ++sspSearchSeq;
-				var digits = raw.replace(/\D/g, '');
-				var digitLen = digits.length;
-				var looksPhone = digitLen >= 3 && (digits.charAt(0) === '0' || digitLen >= 7);
-				// Debounce server SSP only — local filter already painted.
-				var delay = looksPhone ? 260 : digitLen >= 2 || raw.length >= 2 ? 140 : 180;
+				// Short debounce — server now uses contains match for partial phone/order digits.
+				var delay = raw.length <= 1 ? 120 : 90;
 				sspSearchTimer = window.setTimeout(function () {
 					if (searchSeq !== sspSearchSeq) {
 						return;

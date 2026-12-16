@@ -1618,7 +1618,7 @@ class Order_query_model extends CI_Model
 
   /**
    * DataTables Search box: match order # OR naap OR phone OR customer name.
-   * Digit/phone queries use a narrow indexed path (no name/%LIKE%/employee EXISTS).
+   * Uses contains matching (%term%) so partial phone/order digits filter the list.
    */
   protected function _apply_order_status_dt_q_filter($q)
   {
@@ -1630,11 +1630,33 @@ class Order_query_model extends CI_Model
     $digits = preg_replace('/\D+/', '', $q);
     $dig_len = strlen($digits);
     $is_digit_q = ($digits !== '' && preg_replace('/[\s\-\+]+/', '', $q) === $digits);
-    $looks_phone = $is_digit_q && $dig_len >= 3 && (substr($digits, 0, 1) === '0' || $dig_len >= 7);
 
-    // Fast path: phone number (0306… / 11-digit) — index on customer.Phone only.
-    if ($looks_phone)
+    // Digits (order / naap / phone): contains match so "6638125" finds "03006638125".
+    if ($is_digit_q && $dig_len >= 1)
     {
+      $dig_esc = $this->db->escape_like_str($digits);
+      $dig_like_prefix = $this->db->escape($dig_esc.'%');
+      $dig_like_both = $this->db->escape('%'.$dig_esc.'%');
+      $this->db->group_start();
+      $this->db->or_where('CAST(order_mst.trnno AS CHAR) LIKE '.$dig_like_prefix." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(order_mst.trnno AS CHAR) LIKE '.$dig_like_both." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(order_mst.naap_no AS CHAR) LIKE '.$dig_like_prefix." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(order_mst.naap_no AS CHAR) LIKE '.$dig_like_both." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(measurement.code AS CHAR) LIKE '.$dig_like_prefix." ESCAPE '!'", NULL, FALSE);
+      $this->db->or_where('CAST(measurement.code AS CHAR) LIKE '.$dig_like_both." ESCAPE '!'", NULL, FALSE);
+      if ($dig_len >= 4 && substr($digits, 0, 1) !== '0')
+      {
+        $this->db->or_where('order_mst.trnno', (int) $digits);
+        $this->db->or_where('order_mst.naap_no', (int) $digits);
+        $this->db->or_where('measurement.code', (int) $digits);
+      }
+      $this->db->or_where('customer.man_napno', $digits);
+      $this->db->or_like('customer.man_napno', $dig_esc, 'both');
+      if ($this->_order_mst_has_column('snap_man_napno'))
+      {
+        $this->db->or_like('order_mst.snap_man_napno', $dig_esc, 'both');
+      }
+      // Phone: exact + contains (middle digits) + leading-0 variants.
       $phone_variants = array($digits => TRUE);
       if (substr($digits, 0, 1) === '0')
       {
@@ -1644,45 +1666,11 @@ class Order_query_model extends CI_Model
       {
         $phone_variants['0'.$digits] = TRUE;
       }
-      $this->db->group_start();
       foreach (array_keys($phone_variants) as $phone)
       {
         $p_esc = $this->db->escape_like_str($phone);
         $this->db->or_where('customer.Phone', $phone);
-        $this->db->or_like('customer.Phone', $p_esc, 'after');
-      }
-      $this->db->group_end();
-      return;
-    }
-
-    // Fast path: order / naap digits (344 → 34469) + optional phone prefix — no name scan.
-    if ($is_digit_q && $dig_len >= 2 && substr($digits, 0, 1) !== '0')
-    {
-      $dig_like = $this->db->escape($this->db->escape_like_str($digits).'%');
-      $this->db->group_start();
-      $this->db->or_where('CAST(order_mst.trnno AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
-      $this->db->or_where('CAST(order_mst.naap_no AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
-      $this->db->or_where('CAST(measurement.code AS CHAR) LIKE '.$dig_like." ESCAPE '!'", NULL, FALSE);
-      if ($dig_len >= 4)
-      {
-        $this->db->or_where('order_mst.trnno', (int) $digits);
-        $this->db->or_where('order_mst.naap_no', (int) $digits);
-        $this->db->or_where('measurement.code', (int) $digits);
-      }
-      $dig_esc = $this->db->escape_like_str($digits);
-      $this->db->or_where('customer.man_napno', $digits);
-      $this->db->or_like('customer.man_napno', $dig_esc, 'after');
-      if ($this->_order_mst_has_column('snap_man_napno'))
-      {
-        $this->db->or_like('order_mst.snap_man_napno', $dig_esc, 'after');
-      }
-      // Also allow phone without leading 0 (3060407042).
-      if ($dig_len >= 3)
-      {
-        $this->db->or_where('customer.Phone', $digits);
-        $this->db->or_like('customer.Phone', $dig_esc, 'after');
-        $this->db->or_where('customer.Phone', '0'.$digits);
-        $this->db->or_like('customer.Phone', $this->db->escape_like_str('0'.$digits), 'after');
+        $this->db->or_like('customer.Phone', $p_esc, 'both');
       }
       $this->db->group_end();
       return;
@@ -1696,15 +1684,15 @@ class Order_query_model extends CI_Model
     $this->db->group_start();
     if ($this->_order_mst_has_column('snap_man_napno'))
     {
-      $this->db->or_where('(order_mst.snap_man_napno = '.$exact.' OR order_mst.snap_man_napno LIKE '.$like.')', NULL, FALSE);
+      $this->db->or_where('(order_mst.snap_man_napno = '.$exact.' OR order_mst.snap_man_napno LIKE '.$like_both.')', NULL, FALSE);
     }
     if ($this->_order_mst_has_column('snap_customer_name'))
     {
       $this->db->or_where('(order_mst.snap_customer_name = '.$exact.' OR order_mst.snap_customer_name LIKE '.$like_both.')', NULL, FALSE);
     }
-    $this->db->or_where('(customer.man_napno = '.$exact.' OR customer.man_napno LIKE '.$like.')', NULL, FALSE);
+    $this->db->or_where('(customer.man_napno = '.$exact.' OR customer.man_napno LIKE '.$like_both.')', NULL, FALSE);
     $this->db->or_where('customer.Phone', $q);
-    $this->db->or_like('customer.Phone', $esc, 'after');
+    $this->db->or_like('customer.Phone', $esc, 'both');
     $this->db->or_where('customer.name', $q);
     $this->db->or_like('customer.name', $esc, 'both');
     // Employee name only for text search (not phone digits).
@@ -2456,7 +2444,7 @@ class Order_query_model extends CI_Model
       $this->db->or_like('customer.Phone', $this->db->escape_like_str($digits), 'both');
     }
     $this->db->or_where('customer.Phone', $q);
-    $this->db->or_like('customer.Phone', $esc, 'after');
+    $this->db->or_like('customer.Phone', $esc, 'both');
     $this->db->or_where('customer.name', $q);
     $this->db->or_like('customer.name', $esc, 'both');
     $emp_sql = 'EXISTS (SELECT 1 FROM transfer_mst tm INNER JOIN employee e ON e.empno = tm.empno'
