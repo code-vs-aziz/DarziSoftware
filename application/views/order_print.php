@@ -1378,6 +1378,41 @@ window.ORDER_PRINT_WA_BRIDGE = <?php echo json_encode(array(
 		showBridgeQr('');
 	}
 
+	function isWaModalOpen() {
+		return !!(modal && !modal.hidden);
+	}
+
+	function focusSendBtn() {
+		if (!sendBtn || sendBtn.disabled) { return; }
+		try {
+			sendBtn.focus({ preventScroll: true });
+		} catch (err) {
+			try { sendBtn.focus(); } catch (err2) { /* ignore */ }
+		}
+	}
+
+	function triggerSend() {
+		if (!isWaModalOpen() || !activeBtn || !sendBtn || sendBtn.disabled) { return; }
+		var phone = chosenPhone();
+		if (!phone) {
+			showError(t('wa_enter_phone', 'WhatsApp number darj karein.'));
+			if (otherRadio && !otherRadio.checked) {
+				otherRadio.checked = true;
+				syncChoice();
+			}
+			if (phoneInput) {
+				try { phoneInput.focus(); } catch (errFocus) { /* ignore */ }
+			}
+			return;
+		}
+		refreshBridgeStatus().then(function (ready) {
+			if (!ready && bridgeBox) {
+				bridgeBox.hidden = false;
+			}
+			sendPdf(activeBtn, phone);
+		});
+	}
+
 	function openModal(btn) {
 		activeBtn = btn;
 		var saved = (btn.getAttribute('data-saved-phone') || '').trim();
@@ -1402,6 +1437,10 @@ window.ORDER_PRINT_WA_BRIDGE = <?php echo json_encode(array(
 		syncChoice();
 		openSince = Date.now();
 		refreshBridgeStatus();
+		// Saved number: focus Send so Enter sends immediately.
+		if (hasSaved) {
+			window.setTimeout(focusSendBtn, 30);
+		}
 	}
 
 	function chosenPhone() {
@@ -1495,21 +1534,24 @@ window.ORDER_PRINT_WA_BRIDGE = <?php echo json_encode(array(
 	}
 	if (sendBtn) {
 		sendBtn.addEventListener('click', function () {
-			if (!activeBtn) { return; }
-			var phone = chosenPhone();
-			if (!phone) {
-				showError(t('wa_enter_phone', 'WhatsApp number darj karein.'));
-				return;
-			}
-			refreshBridgeStatus().then(function (ready) {
-				// Queue even if bridge is down — cron retries when ready.
-				if (!ready && bridgeBox) {
-					bridgeBox.hidden = false;
-				}
-				sendPdf(activeBtn, phone);
-			});
+			triggerSend();
 		});
 	}
+
+	document.addEventListener('keydown', function (e) {
+		if (!isWaModalOpen()) { return; }
+		var isEnter = e.key === 'Enter' || e.code === 'NumpadEnter' || e.keyCode === 13;
+		if (!isEnter) { return; }
+		var target = e.target;
+		var tag = target && target.tagName ? String(target.tagName).toLowerCase() : '';
+		// Don't steal Enter from bridge action buttons / Cancel.
+		if (tag === 'button' && target.id && target.id !== 'dz-wa-send') {
+			return;
+		}
+		e.preventDefault();
+		e.stopPropagation();
+		triggerSend();
+	}, true);
 
 })();
 </script>
