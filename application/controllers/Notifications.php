@@ -10,7 +10,7 @@ class Notifications extends MY_Controller
 
 		$data['table_ready'] = $this->Notification_model->has_tables();
 		$data['settings'] = $this->Notification_model->get_settings();
-		$data['queue'] = $this->Notification_model->get_recent_queue(80);
+		// Message log UI removed — skip heavy recent-queue SELECT on every page load.
 		$data['stats'] = $this->Notification_model->get_stats();
 
 		$this->load->library('notification_service');

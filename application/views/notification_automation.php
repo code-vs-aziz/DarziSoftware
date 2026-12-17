@@ -5,19 +5,45 @@ $this->load->view('Head');
 $this->load->view('Header');
 
 $settings = isset($settings) ? $settings : array();
-$queue = isset($queue) ? $queue : array();
 $stats = isset($stats) ? $stats : array();
 $table_ready = !empty($table_ready);
-
-$event_labels = array(
-	'order_booked' => t('notify_event_booked'),
-	'order_ready' => t('notify_event_ready'),
-	'payment_reminder' => t('notify_event_payment'),
-	'delivery_confirm' => t('notify_event_delivery'),
-);
 ?>
 <style>
-	.notify-template-field { min-height: 72px; font-size: 14px; }
+	.notify-template-field {
+		min-height: 180px;
+		height: 180px;
+		font-size: 16px;
+		line-height: 1.85;
+		padding: 0.85rem 1rem;
+		direction: rtl;
+		text-align: right;
+		font-family: 'Noto Nastaliq Urdu', 'Noto Naskh Urdu', 'Noto Sans Arabic', serif;
+		resize: vertical;
+	}
+	.notify-save-btn {
+		display: block;
+		width: 100%;
+		margin-top: 0.75rem;
+		padding: 0.95rem 1.25rem;
+		font-size: 1.15rem;
+		font-weight: 700;
+		line-height: 1.3;
+		border-radius: 10px;
+	}
+	.notify-kb-toggle {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.5rem;
+		margin: 0 0 1rem;
+	}
+	.notify-kb-toggle .btn {
+		min-width: 140px;
+		font-weight: 700;
+		padding: 0.55rem 1rem;
+	}
+	.notify-kb-toggle .btn.is-active {
+		box-shadow: inset 0 0 0 2px rgba(15, 23, 42, 0.2);
+	}
 	.notify-stats { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1rem; }
 	.notify-stat {
 		background: #f8fafc;
@@ -28,7 +54,6 @@ $event_labels = array(
 	}
 	.notify-stat strong { display: block; font-size: 1.25rem; color: #0f172a; }
 	.notify-stat span { color: #64748b; font-size: 12px; }
-	.notify-msg-preview { max-width: 320px; white-space: normal; font-size: 13px; }
 	.notify-setup-warn {
 		background: #fff7ed;
 		border: 1px solid #fdba74;
@@ -183,65 +208,28 @@ $event_labels = array(
 											</div>
 										</div>
 
-										<p class="config-help mb-2"><?php echo t('notify_tokens_help'); ?></p>
+										<div class="notify-kb-toggle" role="group" aria-label="Keyboard mode">
+											<button type="button" class="btn btn-primary dz-btn--filled is-active" id="notify-kb-urdu" data-kb="urdu">اردو کی بورڈ</button>
+											<button type="button" class="btn btn-outline-secondary dz-btn--outlined" id="notify-kb-en" data-kb="en">English keyboard</button>
+										</div>
 										<div class="form-group">
 											<label for="template_order_booked"><?php echo t('notify_tpl_booked'); ?></label>
-											<textarea class="form-control notify-template-field" name="template_order_booked" id="template_order_booked"><?php echo esc_html($settings['template_order_booked']); ?></textarea>
+											<textarea class="form-control notify-template-field notify-urdu-field" name="template_order_booked" id="template_order_booked" dir="rtl" lang="ur" rows="8"><?php echo esc_html($settings['template_order_booked']); ?></textarea>
 										</div>
 										<div class="form-group">
 											<label for="template_order_ready"><?php echo t('notify_tpl_ready'); ?></label>
-											<textarea class="form-control notify-template-field" name="template_order_ready" id="template_order_ready"><?php echo esc_html($settings['template_order_ready']); ?></textarea>
+											<textarea class="form-control notify-template-field notify-urdu-field" name="template_order_ready" id="template_order_ready" dir="rtl" lang="ur" rows="8"><?php echo esc_html($settings['template_order_ready']); ?></textarea>
 										</div>
 										<div class="form-group">
 											<label for="template_payment_reminder"><?php echo t('notify_tpl_payment'); ?></label>
-											<textarea class="form-control notify-template-field" name="template_payment_reminder" id="template_payment_reminder"><?php echo esc_html($settings['template_payment_reminder']); ?></textarea>
+											<textarea class="form-control notify-template-field notify-urdu-field" name="template_payment_reminder" id="template_payment_reminder" dir="rtl" lang="ur" rows="8"><?php echo esc_html($settings['template_payment_reminder']); ?></textarea>
 										</div>
 										<div class="form-group">
 											<label for="template_delivery_confirm"><?php echo t('notify_tpl_delivery'); ?></label>
-											<textarea class="form-control notify-template-field" name="template_delivery_confirm" id="template_delivery_confirm"><?php echo esc_html($settings['template_delivery_confirm']); ?></textarea>
+											<textarea class="form-control notify-template-field notify-urdu-field" name="template_delivery_confirm" id="template_delivery_confirm" dir="rtl" lang="ur" rows="8"><?php echo esc_html($settings['template_delivery_confirm']); ?></textarea>
 										</div>
-										<button type="submit" class="btn btn-primary dz-btn--filled"><?php echo t('app_save'); ?></button>
+										<button type="submit" class="btn btn-primary dz-btn--filled notify-save-btn"><?php echo t('app_save'); ?></button>
 									</form>
-
-									<h5 class="mb-3"><?php echo t('notify_log_heading'); ?></h5>
-									<div class="table-responsive">
-										<table class="table table-sm table-striped" id="notify-queue-table">
-											<thead>
-												<tr>
-													<th>#</th>
-													<th><?php echo t('notify_col_event'); ?></th>
-													<th><?php echo t('notify_col_order'); ?></th>
-													<th><?php echo t('notify_col_phone'); ?></th>
-													<th><?php echo t('notify_col_message'); ?></th>
-													<th><?php echo t('notify_col_status'); ?></th>
-													<th><?php echo t('notify_col_time'); ?></th>
-													<th></th>
-												</tr>
-											</thead>
-											<tbody>
-												<?php if (empty($queue)) { ?>
-													<tr><td colspan="8" class="text-muted"><?php echo t('notify_log_empty'); ?></td></tr>
-												<?php } else { foreach ($queue as $row) {
-													$ev = isset($event_labels[$row->event_type]) ? $event_labels[$row->event_type] : $row->event_type;
-												?>
-													<tr>
-														<td><?php echo (int) $row->id; ?></td>
-														<td><?php echo esc_html($ev); ?></td>
-														<td><?php echo (int) $row->order_id; ?></td>
-														<td><?php echo esc_html($row->phone); ?></td>
-														<td class="notify-msg-preview"><?php echo esc_html($row->message); ?></td>
-														<td><?php echo esc_html($row->status); ?></td>
-														<td><?php echo esc_html($row->created_at); ?></td>
-														<td>
-															<?php if (trim((string) $row->whatsapp_url) !== '') { ?>
-																<a class="btn btn-xs btn-outline-success" href="<?php echo site_url('Notifications/open_whatsapp/'.$row->id); ?>" target="_blank" rel="noopener"><?php echo t('notify_open_whatsapp'); ?></a>
-															<?php } ?>
-														</td>
-													</tr>
-												<?php } } ?>
-											</tbody>
-										</table>
-									</div>
 								<?php } ?>
 							</div>
 						</div>
@@ -250,6 +238,89 @@ $event_labels = array(
 			</div>
 		</div>
 	</div>
+	<script>
+	(function () {
+		var kbMode = 'urdu';
+
+		function applyKbMode(mode) {
+			kbMode = mode === 'en' ? 'en' : 'urdu';
+			var urduOn = kbMode === 'urdu';
+			var btnUrdu = document.getElementById('notify-kb-urdu');
+			var btnEn = document.getElementById('notify-kb-en');
+			if (btnUrdu) {
+				btnUrdu.classList.toggle('is-active', urduOn);
+				btnUrdu.classList.toggle('btn-primary', urduOn);
+				btnUrdu.classList.toggle('dz-btn--filled', urduOn);
+				btnUrdu.classList.toggle('btn-outline-secondary', !urduOn);
+				btnUrdu.classList.toggle('dz-btn--outlined', !urduOn);
+			}
+			if (btnEn) {
+				btnEn.classList.toggle('is-active', !urduOn);
+				btnEn.classList.toggle('btn-primary', !urduOn);
+				btnEn.classList.toggle('dz-btn--filled', !urduOn);
+				btnEn.classList.toggle('btn-outline-secondary', urduOn);
+				btnEn.classList.toggle('dz-btn--outlined', urduOn);
+			}
+			if (!window.jQuery) {
+				return;
+			}
+			jQuery('.notify-urdu-field').each(function () {
+				var $field = jQuery(this);
+				if (jQuery.fn.setUrduKeyboardEnabled) {
+					$field.setUrduKeyboardEnabled(urduOn);
+				} else {
+					$field.data('urduKb', urduOn);
+				}
+				// Always keep text on the right — keyboard mode only changes typing, not side.
+				$field.attr('dir', 'rtl');
+				$field.css('text-align', 'right');
+			});
+		}
+
+		function initNotifyUrduFields() {
+			if (!window.jQuery || !jQuery.fn.setUrduInput) {
+				return;
+			}
+			jQuery('.notify-urdu-field').each(function () {
+				var $field = jQuery(this);
+				if (!$field.data('urduBound')) {
+					$field.setUrduInput();
+					$field.data('urduBound', 1);
+				}
+			});
+			applyKbMode(kbMode);
+		}
+
+		function bindKbButtons() {
+			var btnUrdu = document.getElementById('notify-kb-urdu');
+			var btnEn = document.getElementById('notify-kb-en');
+			if (btnUrdu && !btnUrdu.getAttribute('data-bound')) {
+				btnUrdu.setAttribute('data-bound', '1');
+				btnUrdu.addEventListener('click', function () {
+					applyKbMode('urdu');
+				});
+			}
+			if (btnEn && !btnEn.getAttribute('data-bound')) {
+				btnEn.setAttribute('data-bound', '1');
+				btnEn.addEventListener('click', function () {
+					applyKbMode('en');
+				});
+			}
+		}
+
+		function boot() {
+			bindKbButtons();
+			initNotifyUrduFields();
+		}
+
+		if (window.jQuery) {
+			jQuery(boot);
+			jQuery(document).on('app:ajax-loaded', boot);
+		} else {
+			document.addEventListener('DOMContentLoaded', boot);
+		}
+	})();
+	</script>
 	<script>
 	(function () {
 		var panel = document.getElementById('notify-bridge-panel');

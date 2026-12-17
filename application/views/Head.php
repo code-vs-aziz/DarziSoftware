@@ -87,7 +87,7 @@ else
 <?php if (!$erp_light_page) { ?>
 	<script type="text/javascript" src="<?php echo base_url(); ?>/js/select2.full.js"></script>
 	<script type="text/javascript" src="<?php echo base_url(); ?>/js/cam.js"></script>
-	<script src="<?php echo base_url(); ?>js/yauk.min.js"></script>
+	<script src="<?php echo base_url(); ?>js/yauk.min.js?v=2"></script>
 <?php } ?>
 	<style>
 		body.animsition,

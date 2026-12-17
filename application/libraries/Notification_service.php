@@ -162,6 +162,33 @@ class Notification_service
 	}
 
 	/**
+	 * Render a saved notification template for an order (tokens replaced).
+	 * Used for WhatsApp PDF caption so Admin → Notifications templates actually send.
+	 *
+	 * @param string $event_type e.g. order_booked
+	 * @param int $order_id
+	 * @param array $extra
+	 * @return string
+	 */
+	public function render_event_message($event_type, $order_id, array $extra = array())
+	{
+		$order_id = (int) $order_id;
+		if ($order_id <= 0 || ! $this->CI->notification_model->has_tables())
+		{
+			return '';
+		}
+
+		$settings = $this->CI->notification_model->get_settings();
+		$context = $this->build_context($order_id, $extra);
+		if ($context === NULL)
+		{
+			return '';
+		}
+
+		return $this->render_template((string) $event_type, $settings, $context);
+	}
+
+	/**
 	 * Immediately dispatch one queue row (used after order PDF enqueue).
 	 *
 	 * @return array{ok:bool,error?:string}
@@ -388,11 +415,22 @@ class Notification_service
 			}
 
 			$error = isset($send['error']) ? (string) $send['error'] : 'bridge_send_failed';
-			// Keep pending when circuit opens or bridge unreachable so cron can retry.
-			if ($error === 'circuit_open' || $error === 'bridge_unreachable')
+			// Keep pending so cron / Process queue can retry (bridge OK but slow/healing).
+			$retryable = in_array($error, array(
+				'circuit_open',
+				'bridge_unreachable',
+				'bridge_timeout',
+				'bridge_session_recovering',
+				'not_ready',
+			), TRUE);
+			if ( ! $retryable && preg_match('/detached Frame|Session closed|Target closed|Protocol error|Execution context was destroyed/i', $error))
+			{
+				$retryable = TRUE;
+			}
+			if ($retryable)
 			{
 				$this->CI->notification_model->update_queue_row($queue_id, array(
-					'error_message' => $error,
+					'error_message' => substr($error, 0, 250),
 				));
 				return array('ok' => FALSE, 'error' => $error);
 			}
