@@ -690,15 +690,55 @@
 			}
 
 			var lastOsXhr = null;
+			// Snapshot of last SSP search — progressive refine stays local when complete.
+			var searchSnap = { q: '', rows: [], total: 0, complete: false };
+			var sspPendingQ = '';
+			var SEARCH_FETCH_LEN = 250;
+
+			function rowMatchesQuery(row, q) {
+				var needle = String(q || '')
+					.replace(/^\s+|\s+$/g, '')
+					.toLowerCase();
+				if (!needle) {
+					return true;
+				}
+				if (!row) {
+					return false;
+				}
+				if (Object.prototype.toString.call(row) === '[object Array]') {
+					return row
+						.join(' ')
+						.replace(/<[^>]+>/g, ' ')
+						.replace(/\s+/g, ' ')
+						.toLowerCase()
+						.indexOf(needle) !== -1;
+				}
+				return String(row)
+					.replace(/<[^>]+>/g, ' ')
+					.toLowerCase()
+					.indexOf(needle) !== -1;
+			}
+
+			function refineSnapRows(rows, q) {
+				var list = rows || [];
+				var out = [];
+				for (var i = 0; i < list.length; i++) {
+					if (rowMatchesQuery(list[i], q)) {
+						out.push(list[i]);
+					}
+				}
+				return out;
+			}
+
 			var dt = $table.DataTable({
 				pagingType: 'full_numbers',
 				pageLength: 25,
 				lengthMenu: [
-					[10, 25, 50, 100],
-					[10, 25, 50, 100]
+					[10, 25, 50, 100, 250],
+					[10, 25, 50, 100, 250]
 				],
 				searching: true,
-				searchDelay: 50,
+				searchDelay: 0,
 				processing: false,
 				serverSide: true,
 				ordering: true,
@@ -723,15 +763,35 @@
 						d.stage = f.stage;
 						d.return_from = f.return_from;
 						d.return_to = f.return_to;
+						// While searching, pull a larger page so further keystrokes refine locally.
+						var q = d.search && d.search.value != null ? String(d.search.value) : '';
+						if (q.replace(/^\s+|\s+$/g, '') !== '') {
+							d.length = Math.max(parseInt(d.length, 10) || 25, SEARCH_FETCH_LEN);
+							d.start = 0;
+						}
+						sspPendingQ = q.replace(/^\s+|\s+$/g, '');
 					},
 					dataSrc: function (json) {
 						markTableRefreshing($table, false);
 						var rows = (json && json.data) || [];
+						var filtered =
+							json && json.recordsFiltered != null
+								? parseInt(json.recordsFiltered, 10)
+								: rows.length;
+						if (isNaN(filtered)) {
+							filtered = rows.length;
+						}
+						searchSnap = {
+							q: sspPendingQ,
+							rows: rows.slice(),
+							total: filtered,
+							complete: rows.length >= filtered
+						};
 						if (window.AppDataStore && typeof window.AppDataStore.set === 'function') {
 							var f = osReadFormFilters();
 							window.AppDataStore.set(
 								'order_status:' + f.scope + ':' + (f.stage || ''),
-								rows,
+								searchSnap,
 								{ source: 'ssp' }
 							);
 						}
@@ -748,7 +808,20 @@
 				},
 				drawCallback: function () {
 					markTableRefreshing($table, false);
-					clearInstantDomFilter($table);
+					// Re-apply live query so last typed char stays filtered without a flash.
+					var liveQ = '';
+					try {
+						liveQ = String(
+							$table.closest('.dataTables_wrapper').find('.dataTables_filter input').val() || ''
+						).replace(/^\s+|\s+$/g, '');
+					} catch (errQ) {
+						liveQ = '';
+					}
+					if (liveQ) {
+						applyInstantDomFilter($table, liveQ);
+					} else {
+						clearInstantDomFilter($table);
+					}
 				}
 			});
 			$table.off('search.dt.DT');
@@ -787,6 +860,19 @@
 			var sspSearchTimer = null;
 			var sspSearchSeq = 0;
 			var sspLastSent = null;
+
+			function fireSspSearch(raw) {
+				if (!$.fn.DataTable.isDataTable($table[0])) {
+					return;
+				}
+				if (sspLastSent === raw) {
+					return;
+				}
+				sspLastSent = raw;
+				// Keep current DOM filter until new rows paint (drawCallback re-applies).
+				dt.search(raw).draw(false);
+			}
+
 			$filter.off('input.osSspDtq input.osSspLive keyup.osSspLive').on('input.osSspLive', function () {
 				var raw = String($(this).val() || '').replace(/^\s+|\s+$/g, '');
 				var $hidden = $('#os-dt-q-input');
@@ -797,21 +883,46 @@
 				applyInstantDomFilter($table, raw);
 				clearTimeout(sspSearchTimer);
 				var searchSeq = ++sspSearchSeq;
-				// Short debounce — server now uses contains match for partial phone/order digits.
-				var delay = raw.length <= 1 ? 120 : 90;
+
+				// Progressive refine on a complete snapshot (e.g. 1234 → 12345): zero network wait.
+				if (
+					raw &&
+					searchSnap.complete &&
+					searchSnap.q &&
+					raw.indexOf(searchSnap.q) === 0
+				) {
+					var refined = refineSnapRows(searchSnap.rows, raw);
+					searchSnap = {
+						q: raw,
+						rows: refined,
+						total: refined.length,
+						complete: true
+					};
+					sspLastSent = raw;
+					return;
+				}
+
+				// Cleared search or shorter/different query — sync with server.
+				if (!raw) {
+					searchSnap = { q: '', rows: [], total: 0, complete: false };
+					sspSearchTimer = window.setTimeout(function () {
+						if (searchSeq !== sspSearchSeq) {
+							return;
+						}
+						fireSspSearch('');
+					}, 0);
+					return;
+				}
+
+				// New/incomplete search: fire immediately for digits (abort in-flight via preXhr).
+				var digits = raw.replace(/\D/g, '');
+				var isDigitQ = digits.length > 0 && digits.length === raw.replace(/\s+/g, '').length;
+				var delay = isDigitQ ? 0 : raw.length <= 1 ? 60 : 30;
 				sspSearchTimer = window.setTimeout(function () {
 					if (searchSeq !== sspSearchSeq) {
 						return;
 					}
-					if (!$.fn.DataTable.isDataTable($table[0])) {
-						return;
-					}
-					if (sspLastSent === raw) {
-						return;
-					}
-					sspLastSent = raw;
-					clearInstantDomFilter($table);
-					dt.search(raw).draw(false);
+					fireSspSearch(raw);
 				}, delay);
 			});
 			if (preserveFocus && preserveVal) {

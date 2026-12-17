@@ -119,7 +119,7 @@ else
 		'loadingHtml' => '<p class="text-center text-muted py-3 mb-0">'.t('app_loading').'</p>',
 	), JSON_UNESCAPED_UNICODE); ?>;</script>
 	<script src="<?php echo base_url(); ?>js/order-lifecycle-modal.js?v=2"></script>
-	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=32"></script>
+	<script src="<?php echo base_url(); ?>js/order-detail-datatable.js?v=33"></script>
 	<script src="<?php echo base_url(); ?>js/master-list-datatable.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/customer-list-datatable.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/cash-entry.js?v=4"></script>
