@@ -714,6 +714,32 @@
 		return false;
 	}
 
+	function showNavFailToast(message) {
+		var msg =
+			message ||
+			lang(
+				'nav_retry_failed',
+				'Connection glitch — page stay open hai. Dubara try karein.'
+			);
+		if (window.AppToast && typeof window.AppToast.show === 'function') {
+			window.AppToast.show(msg);
+			return;
+		}
+		if (window.console && console.warn) {
+			console.warn(msg);
+		}
+	}
+
+	function withCacheBust(urlHref) {
+		try {
+			var u = new URL(urlHref, window.location.href);
+			u.searchParams.set('_dz_retry', String(Date.now()));
+			return u.href;
+		} catch (err) {
+			return urlHref;
+		}
+	}
+
 	function ajaxRequest(options) {
 		var $ = getJq();
 		if (activeRequest && activeRequest.readyState !== 4) {
@@ -721,41 +747,94 @@
 		}
 
 		var soft = resolveSoftFlag(options);
+		var attempt = options._dzAttempt || 1;
 		setLoading(true, soft);
 
-		activeRequest = $.ajax($.extend({
-			headers: { 'X-Requested-With': 'XMLHttpRequest' },
-			dataType: 'html',
-			timeout: 20000,
-			xhr: function () {
-				var xhr = new window.XMLHttpRequest();
-				xhr.addEventListener('progress', function (evt) {
-					if (evt.lengthComputable && evt.total > 0) {
-						var pct = Math.round((evt.loaded / evt.total) * 92);
-						updateProgress(Math.max(progressValue, pct));
-					}
-				});
-				return xhr;
-			}
-		}, options)).done(function (html, status, xhr) {
-			var responseUrl = xhr.responseURL ? new URL(xhr.responseURL, window.location.href) : options.urlObj;
-			handleAjaxResponse(html, responseUrl, options.pushHistory !== false);
-		}).fail(function (xhr, status) {
-			if (status === 'abort') {
-				return;
-			}
-			loadingActive = false;
-			loadingSoft = false;
-			stopProgressLoop();
-			document.body.classList.remove('app-ajax-loading');
-			document.body.classList.remove('app-ajax-loading--soft');
-			window.location.href = options.fallbackUrl || options.urlObj.href;
-		}).always(function (_xhr, status) {
-			if (status !== 'abort') {
+		var ajaxOpts = $.extend(
+			{
+				headers: { 'X-Requested-With': 'XMLHttpRequest' },
+				dataType: 'html',
+				timeout: soft ? 15000 : 20000,
+				xhr: function () {
+					var xhr = new window.XMLHttpRequest();
+					xhr.addEventListener('progress', function (evt) {
+						if (evt.lengthComputable && evt.total > 0) {
+							var pct = Math.round((evt.loaded / evt.total) * 92);
+							updateProgress(Math.max(progressValue, pct));
+						}
+					});
+					return xhr;
+				}
+			},
+			options
+		);
+		// Internal retry bookkeeping — do not send to server as form fields.
+		delete ajaxOpts._dzAttempt;
+		delete ajaxOpts.soft;
+
+		activeRequest = $.ajax(ajaxOpts)
+			.done(function (html, status, xhr) {
+				var responseUrl = xhr.responseURL
+					? new URL(xhr.responseURL, window.location.href)
+					: options.urlObj;
+				handleAjaxResponse(html, responseUrl, options.pushHistory !== false);
+			})
+			.fail(function (xhr, status) {
+				if (status === 'abort') {
+					return;
+				}
+				// One silent retry — Cloudflare/QUIC blips often recover immediately.
+				if (attempt < 2 && (status === 'error' || status === 'timeout' || status === 'parsererror')) {
+					var retryOpts = $.extend({}, options, {
+						_dzAttempt: attempt + 1,
+						url: withCacheBust(options.url || (options.urlObj && options.urlObj.href) || '')
+					});
+					window.setTimeout(function () {
+						ajaxRequest(retryOpts);
+					}, 180);
+					return;
+				}
+				loadingActive = false;
+				loadingSoft = false;
+				stopProgressLoop();
+				document.body.classList.remove('app-ajax-loading');
+				document.body.classList.remove('app-ajax-loading--soft');
+				// Soft list nav: NEVER full-document redirect on failure.
+				// That is what stranded staff on Chrome ERR_QUIC_PROTOCOL_ERROR pages.
+				if (soft) {
+					showNavFailToast();
+					setLoading(false);
+					activeRequest = null;
+					return;
+				}
+				// Non-soft: last resort full navigation (may still hit QUIC; prefer stay if POST).
+				if (String(options.method || 'GET').toUpperCase() === 'POST') {
+					showNavFailToast(
+						lang(
+							'nav_save_retry',
+							'Save request fail hui — connection check karke dubara submit karein.'
+						)
+					);
+					setLoading(false);
+					activeRequest = null;
+					return;
+				}
+				window.location.href = options.fallbackUrl || options.urlObj.href;
+			})
+			.always(function (_xhr, status) {
+				if (status === 'abort') {
+					return;
+				}
+				// First failure schedules a retry — keep loader; retry clears when done.
+				if (
+					attempt < 2 &&
+					(status === 'error' || status === 'timeout' || status === 'parsererror')
+				) {
+					return;
+				}
 				setLoading(false);
-			}
-			activeRequest = null;
-		});
+				activeRequest = null;
+			});
 	}
 
 	function loadUrl(rawUrl, pushHistory, loadOpts) {

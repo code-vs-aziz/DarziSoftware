@@ -129,7 +129,7 @@ else
 	<script src="<?php echo base_url(); ?>js/app-datatables-init.js?v=4"></script>
 <?php } ?>
 	<script src="<?php echo base_url(); ?>js/dz-open-nav.js?v=1"></script>
-	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=40"></script>
+	<script src="<?php echo base_url(); ?>js/app-ajax-shell.js?v=41"></script>
 	<script src="<?php echo base_url(); ?>js/dz-responsive-shell.js?v=1"></script>
 	<script src="<?php echo base_url(); ?>js/dz-date-picker.js?v=2"></script>
 	<script src="<?php echo base_url(); ?>js/app-notifications.js?v=3"></script>
